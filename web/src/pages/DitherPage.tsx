@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import CompareSlider from "../components/CompareSlider";
 import { H1, H2, InlineCode, Note, P, Table } from "../components/Doc";
 import ditherTests from "../data/ditherTests.json";
 import { assetUrl } from "../lib/asset";
@@ -41,16 +42,22 @@ export default function DitherPage() {
   const keys = Object.keys(suites);
   const [active, setActive] = useState(keys[0] ?? "");
   const suite = suites[active];
-  const [selected, setSelected] = useState<string | null>(null);
-
-  const panel = useMemo(() => {
-    if (!suite) return null;
-    if (selected) return suite.panels.find((p) => p.id === selected) ?? null;
-    return suite.panels.find((p) => p.is_preset) ?? suite.panels[0];
-  }, [suite, selected]);
+  /** Demo selection — does not change presets / backend. null → suite preset. */
+  const [demoId, setDemoId] = useState<string | null>(null);
 
   const original = suite?.panels.find((p) => p.id === "original");
-  const ditherPanels = suite?.panels.filter((p) => p.id !== "original") ?? [];
+  const ditherPanels = useMemo(
+    () => suite?.panels.filter((p) => p.id !== "original") ?? [],
+    [suite],
+  );
+
+  const chosen = useMemo(() => {
+    if (!suite) return null;
+    if (demoId) {
+      return ditherPanels.find((p) => p.id === demoId) ?? null;
+    }
+    return ditherPanels.find((p) => p.is_preset) ?? ditherPanels[0] ?? null;
+  }, [suite, demoId, ditherPanels]);
 
   if (!suite) {
     return (
@@ -67,8 +74,8 @@ export default function DitherPage() {
     <article>
       <H1>Dithering</H1>
       <P>
-        Contact sheets for every <InlineCode>--image-type</InlineCode> × algorithm,
-        with the continuous-tone original shown first. Preset choice is marked ★.
+        Contact sheets for every <InlineCode>--image-type</InlineCode> × algorithm.
+        The library preset is marked ★. Preview selection below is demo-only.
       </P>
       <Note>
         Classic: threshold, floyd, ordered, atkinson, jarvis, stucki. Modern: bluenoise,
@@ -92,7 +99,7 @@ export default function DitherPage() {
             type="button"
             onClick={() => {
               setActive(k);
-              setSelected(null);
+              setDemoId(null);
             }}
             className={[
               "rounded-md border px-2.5 py-1 text-sm",
@@ -112,27 +119,46 @@ export default function DitherPage() {
         <span className="text-sm font-normal text-fg-muted">({suite.source})</span>
       </H2>
       <P>
-        Preset: <strong>{suite.preset_dither}</strong> — {suite.preset_note}
+        Library preset: <strong>{suite.preset_dither}</strong> — {suite.preset_note}
       </P>
 
-      {original ? (
-        <div className="mb-4">
-          <div className="mb-1 text-sm font-semibold">Original</div>
-          <a
-            href={assetUrl(original.file)}
-            target="_blank"
-            rel="noreferrer"
-            className="block max-w-md"
-          >
-            <img
-              src={assetUrl(original.file)}
-              alt={`${suite.image_type} original`}
-              className="w-full rounded-md border border-accent bg-white"
-            />
-          </a>
+      {original && chosen ? (
+        <div className="mb-6">
+          <div className="mb-2 flex flex-wrap items-baseline gap-2">
+            <span className="text-sm font-semibold">Compare</span>
+            <span className="text-sm text-fg-muted">
+              original ↔ <InlineCode>{chosen.label}</InlineCode>
+              {chosen.is_preset ? " ★ preset" : " (demo pick)"}
+            </span>
+          </div>
+          <CompareSlider
+            beforeSrc={assetUrl(original.file)}
+            afterSrc={assetUrl(chosen.file)}
+            beforeLabel="original"
+            afterLabel={chosen.label}
+            defaultSplit={0.5}
+          />
+          <div className="mt-2 max-w-2xl rounded-md border border-border bg-canvas-subtle p-3 font-mono text-xs">
+            <div>
+              preview={chosen.label}
+              {chosen.is_preset ? " (preset)" : " (demo)"}
+            </div>
+            <div>
+              tonality={chosen.tonality} mean={chosen.histo_mean} waterline=
+              {chosen.waterline}
+            </div>
+            <div>
+              b={chosen.brightness} c={chosen.contrast} bitmap={chosen.bitmap}
+            </div>
+          </div>
         </div>
       ) : null}
 
+      <H2>Contact sheet</H2>
+      <P>
+        Click a result to preview it in the slider above (highlight updates; presets
+        unchanged).
+      </P>
       <a
         href={assetUrl(suite.sheet)}
         target="_blank"
@@ -146,47 +172,38 @@ export default function DitherPage() {
         />
       </a>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {ditherPanels.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => setSelected(p.id)}
-            className={[
-              "overflow-hidden rounded-md border bg-canvas text-left",
-              p.is_preset ? "border-accent" : "border-border",
-              selected === p.id ? "ring-2 ring-accent" : "",
-            ].join(" ")}
-          >
-            <img src={assetUrl(p.file)} alt={p.label} className="w-full bg-white" />
-            <div className="space-y-0.5 p-2 text-xs">
-              <div className="font-semibold">
-                {p.label}
-                {p.is_preset ? " ★ preset" : ""}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {ditherPanels.map((p) => {
+          const isActive = chosen?.id === p.id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setDemoId(p.id)}
+              className={[
+                "overflow-hidden rounded-md border bg-canvas text-left transition-shadow",
+                isActive
+                  ? "border-accent ring-2 ring-accent"
+                  : p.is_preset
+                    ? "border-accent/60"
+                    : "border-border hover:border-fg-muted",
+              ].join(" ")}
+            >
+              <img src={assetUrl(p.file)} alt={p.label} className="w-full bg-white" />
+              <div className="space-y-0.5 p-2 text-xs">
+                <div className="font-semibold">
+                  {p.label}
+                  {p.is_preset ? " ★" : ""}
+                  {isActive ? " · preview" : ""}
+                </div>
+                <div className="text-fg-muted">
+                  {p.tonality ?? "—"} · wl={p.waterline}
+                </div>
               </div>
-              <div className="text-fg-muted">
-                {p.tonality ?? "—"} · waterline={p.waterline} · mean={p.histo_mean}
-              </div>
-            </div>
-          </button>
-        ))}
+            </button>
+          );
+        })}
       </div>
-
-      {panel && panel.id !== "original" ? (
-        <div className="mt-4 rounded-md border border-border bg-canvas-subtle p-3 font-mono text-xs">
-          <div>
-            selected={panel.label}
-            {panel.is_preset ? " (preset)" : ""}
-          </div>
-          <div>
-            tonality={panel.tonality} mean={panel.histo_mean} waterline=
-            {panel.waterline}
-          </div>
-          <div>
-            b={panel.brightness} c={panel.contrast} bitmap={panel.bitmap}
-          </div>
-        </div>
-      ) : null}
     </article>
   );
 }
