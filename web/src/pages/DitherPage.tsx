@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { H1, H2, InlineCode, Note, P } from "../components/Doc";
 import ditherTests from "../data/ditherTests.json";
+import { assetUrl } from "../lib/asset";
+
 
 type Panel = {
   id: string;
@@ -92,9 +94,14 @@ export default function DitherPage() {
       <P>
         Preset: <strong>{suite.preset_dither}</strong> — {suite.preset_note}
       </P>
-      <a href={suite.sheet} target="_blank" rel="noreferrer" className="mb-4 block">
+      <a
+        href={assetUrl(suite.sheet)}
+        target="_blank"
+        rel="noreferrer"
+        className="mb-4 block"
+      >
         <img
-          src={suite.sheet}
+          src={assetUrl(suite.sheet)}
           alt={suite.title}
           className="w-full rounded-md border border-border"
         />
@@ -112,7 +119,8 @@ export default function DitherPage() {
               selected === p.id ? "ring-2 ring-accent" : "",
             ].join(" ")}
           >
-            <img src={p.file} alt={p.label} className="w-full bg-white" />
+            <img src={assetUrl(p.file)} alt={p.label} className="w-full bg-white" />
+
             <div className="space-y-0.5 p-2 text-xs">
               <div className="font-semibold">
                 {p.label}
