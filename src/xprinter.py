@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 # Copyright (C) 2026 Lenik <xprinter-tools@bodz.net>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -11,10 +11,11 @@ from pathlib import Path
 
 
 def _ensure_import_path() -> None:
-    """Make `xplib` importable from src/, builddir, or site-packages.
+    """Make `xplib` importable from a source/build tree; else use site-packages.
 
     Prefer the source tree over a sibling build/xplib copy so a stale
-    meson builddir cannot shadow updated code.
+    meson builddir cannot shadow updated code. Packaged installs rely on
+    dist-packages (shebang is /usr/bin/python3, not PATH ``env`` python).
     """
     here = Path(__file__).resolve().parent
     candidates = [
