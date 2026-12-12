@@ -43,10 +43,13 @@ meson setup build && ninja -C build
 
 ## Dev site
 
-React + Tailwind site under `web/` (image-type presets, fit-count matrix, dither contact sheets generated from `src/xplib`):
+React + Tailwind docs under `web/` (image-type presets, fit-count matrix, dither contact sheets from `src/xplib`).
+
+- Live (GitHub Pages): https://lenik.github.io/xprinter-tools/
+- Also on Vercel: https://xprinter-tools.vercel.app/
 
 ```bash
-cd web && npm install && npm run dither && npm run dev
+cd web && npm install && npm run dither && npm run gen && npm run dev
 ```
 
 ## License
