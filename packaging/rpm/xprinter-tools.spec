@@ -19,6 +19,8 @@ BuildRequires:  ninja-build
 BuildRequires:  python3
 BuildRequires:  gettext
 BuildRequires:  asciidoctor
+BuildRequires:  pandoc
+BuildRequires:  texinfo
 
 Requires:       python3
 

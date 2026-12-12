@@ -136,6 +136,8 @@ map_deb_to_rpm() {
     ninja-build) echo ninja-build ;;
     gettext|gettext-base) echo gettext ;;
     asciidoctor|ruby-asciidoctor) echo asciidoctor ;;
+    pandoc) echo pandoc ;;
+    texinfo) echo texinfo ;;
     # packaging-only / skip
     debhelper|debhelper-compat|dh-*|build-essential|fakeroot|equivs|dpkg-dev|devscripts) ;;
     *) ;;
@@ -151,7 +153,7 @@ if [[ -f /rpmbuild/debian-build-deps.txt ]]; then
   done < /rpmbuild/debian-build-deps.txt
 fi
 # Always pull common C library -devel packages used by bas-c-like projects.
-RPM_EXTRA+=(glib2-devel libcurl-devel libicu-devel gettext asciidoctor bash)
+RPM_EXTRA+=(glib2-devel libcurl-devel libicu-devel gettext asciidoctor pandoc texinfo bash)
 # Unique
 mapfile -t RPM_EXTRA < <(printf "%s\n" "${RPM_EXTRA[@]}" | awk "NF && !seen[\$0]++")
 $PM -y install "${RPM_EXTRA[@]}" 2>/dev/null || true

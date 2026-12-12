@@ -2,7 +2,7 @@ Source: xprinter-tools
 Section: utils
 Priority: optional
 Maintainer: Lenik <xprinter-tools@bodz.net>
-Build-Depends: debhelper-compat (= 13), meson, ninja-build, python3, gettext, asciidoctor
+Build-Depends: debhelper-compat (= 13), meson, ninja-build, python3, gettext, asciidoctor, pandoc, texinfo
 Standards-Version: 4.6.0
 Homepage: https://github.com/lenik/xprinter-tools
 Rules-Requires-Root: no
