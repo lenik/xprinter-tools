@@ -139,11 +139,6 @@ map_deb_to_rpm() {
     pandoc) echo pandoc ;;
     texinfo) echo texinfo ;;
     python3-pil|python3-pillow) echo python3-pillow ;;
-    python3-markdown) echo python3-markdown ;;
-    python3-pymdownx) echo python3-pymdown-extensions ;;
-    weasyprint|python3-weasyprint) echo python3-weasyprint ;;
-    python3-pymupdf|python3-fitz) echo python3-pymupdf ;;
-    python3-docx) echo python3-docx ;;
     # packaging-only / skip
     debhelper|debhelper-compat|dh-*|build-essential|fakeroot|equivs|dpkg-dev|devscripts) ;;
     *) ;;
@@ -160,9 +155,11 @@ if [[ -f /rpmbuild/debian-build-deps.txt ]]; then
 fi
 # Always pull common C library -devel packages used by bas-c-like projects.
 RPM_EXTRA+=(glib2-devel libcurl-devel libicu-devel gettext asciidoctor pandoc texinfo python3-pillow bash)
-# Unique
+# Unique; install one-by-one so a missing package does not abort the rest.
 mapfile -t RPM_EXTRA < <(printf "%s\n" "${RPM_EXTRA[@]}" | awk "NF && !seen[\$0]++")
-$PM -y install "${RPM_EXTRA[@]}" 2>/dev/null || true
+for pkg in "${RPM_EXTRA[@]}"; do
+  $PM -y install "$pkg" 2>/dev/null || true
+done
 
 # Optional prebuilt dependency rpms (never nested-build other projects).
 if ls /rpmbuild/deps/*.rpm >/dev/null 2>&1; then

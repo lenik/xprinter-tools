@@ -7,7 +7,7 @@
 Name:           xprinter-tools
 Version:        %{version}
 Release:        1%{?dist}
-Summary:        Meson-based CLI project template with example app
+Summary:        Multi-model Xprinter label printer control tools
 
 License:        AGPL-3.0-or-later
 URL:            https://github.com/lenik/xprinter-tools
@@ -25,9 +25,9 @@ BuildRequires:  texinfo
 
 Requires:       python3
 Requires:       python3-pillow
-Requires:       python3-markdown
-Requires:       weasyprint
-Requires:       python3-pymupdf
+Recommends:     python3-markdown
+Recommends:     weasyprint
+Recommends:     python3-pymupdf
 
 %description
 xprinter-tools provides the xprinter CLI for controlling Xprinter thermal
@@ -61,6 +61,8 @@ meson install -C build --destdir=%{buildroot}
 /usr/lib/python3*/site-packages/xplib/
 
 %changelog
+* Sat Dec 12 2026 Lenik <xprinter-tools@bodz.net>
+- Fix installed file list (commons.py + xplib) and soft runtime recommends.
 * Thu Aug 20 2026 Lenik <xprinter-tools@bodz.net>
 - Align spec with debian/control (Meson, AGPL-3.0-or-later).
 - Version comes from `zfr version`, the same method meson.build uses.
