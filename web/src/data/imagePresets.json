@@ -4,9 +4,13 @@
     "threshold",
     "floyd",
     "ordered",
+    "bluenoise",
     "atkinson",
     "jarvis",
-    "stucki"
+    "stucki",
+    "ostromoukhov",
+    "zhoufang",
+    "structure"
   ],
   "presets": [
     {
@@ -14,13 +18,13 @@
       "aliases": [
         "portrait"
       ],
-      "dither": "atkinson",
+      "dither": "zhoufang",
       "brightness": 0.05,
       "contrast": 0.08,
       "exposure": 0.0,
       "channel": "v",
       "threshold": 128,
-      "note": "skin/highlights: Atkinson discards 1/4 error → cleaner faces"
+      "note": "skin/faces: Zhou–Fang threshold modulation → clean tone, few worms"
     },
     {
       "type": "animal",
@@ -28,26 +32,26 @@
         "animal",
         "pet"
       ],
-      "dither": "atkinson",
+      "dither": "zhoufang",
       "brightness": 0.1,
       "contrast": 0.12,
       "exposure": 0.0,
       "channel": "v",
       "threshold": 128,
-      "note": "eyes/fur pop; Atkinson avoids muddy midtones"
+      "note": "fur/eyes: Zhou–Fang keeps midtone texture without muddy FS worms"
     },
     {
       "type": "food",
       "aliases": [
         "food"
       ],
-      "dither": "floyd",
+      "dither": "ostromoukhov",
       "brightness": 0.1,
       "contrast": 0.08,
       "exposure": 0.0,
       "channel": "v",
       "threshold": 128,
-      "note": "texture & gloss: full error diffusion keeps tonal food detail"
+      "note": "gloss/texture: Ostromoukhov variable weights reduce worming vs FS"
     },
     {
       "type": "landscape",
@@ -55,26 +59,26 @@
         "landscape",
         "scenery"
       ],
-      "dither": "floyd",
+      "dither": "ostromoukhov",
       "brightness": 0.12,
       "contrast": 0.05,
       "exposure": 0.0,
       "channel": "v",
       "threshold": 128,
-      "note": "skies/gradients: Floyd preserves continuous tone"
+      "note": "skies/gradients: Ostromoukhov smooths continuous tone without worms"
     },
     {
       "type": "product",
       "aliases": [
         "product"
       ],
-      "dither": "atkinson",
+      "dither": "structure",
       "brightness": 0.12,
       "contrast": 0.1,
       "exposure": 0.0,
       "channel": "v",
       "threshold": 128,
-      "note": "product on light bg: crisp graphic look"
+      "note": "product edges on light bg: structure-aware keeps outlines sharp"
     },
     {
       "type": "scan",
@@ -82,13 +86,13 @@
         "scan",
         "document"
       ],
-      "dither": "threshold",
+      "dither": "structure",
       "brightness": 0.0,
-      "contrast": 0.15,
+      "contrast": 0.18,
       "exposure": 0.0,
       "channel": "v",
       "threshold": 140,
-      "note": "text/diagrams: hard threshold, no speckles"
+      "note": "text/diagrams: structure-aware preserves strokes; threshold for pure B/W"
     },
     {
       "type": "anime",
@@ -96,13 +100,13 @@
         "anime",
         "illustration"
       ],
-      "dither": "floyd",
+      "dither": "structure",
       "brightness": 0.04,
       "contrast": 0.1,
       "exposure": 0.0,
       "channel": "v",
       "threshold": 128,
-      "note": "soft anime shade: Floyd; --dither atkinson|ordered for cel/screentone"
+      "note": "line art + soft shade: structure-aware; bluenoise for cel/screentone"
     }
   ]
 }

@@ -54,7 +54,10 @@ xprinter print --help`}</CodeBlock>
           [<InlineCode key="3">--fit-count C</InlineCode>, "Max labels / tile grid budget"],
           [<InlineCode key="4">--scale-up</InlineCode>, "Allow contain / fit-width / fit-height to enlarge"],
           [<InlineCode key="5">--image-type</InlineCode>, "portrait | animal | food | landscape | product | scan | anime"],
-          [<InlineCode key="6">--dither</InlineCode>, "none | threshold | floyd | ordered | atkinson | jarvis | stucki"],
+          [
+            <InlineCode key="6">--dither</InlineCode>,
+            "none | threshold | floyd | ordered | bluenoise | atkinson | jarvis | stucki | ostromoukhov | zhoufang | structure",
+          ],
           [<InlineCode key="7">--threshold</InlineCode>, "Locks binarization waterline (skips histogram shift)"],
         ]}
       />

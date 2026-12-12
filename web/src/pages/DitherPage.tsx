@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
-import { H1, H2, InlineCode, Note, P } from "../components/Doc";
+import { H1, H2, InlineCode, Note, P, Table } from "../components/Doc";
 import ditherTests from "../data/ditherTests.json";
 import { assetUrl } from "../lib/asset";
-
 
 type Panel = {
   id: string;
@@ -24,11 +23,19 @@ type Suite = {
   title: string;
   preset_dither: string;
   preset_note: string;
+  original?: string;
   sheet: string;
   panels: Panel[];
 };
 
 const suites = ditherTests as Record<string, Suite>;
+
+const ALGO_NOTES: { name: string; kind: string; best: string }[] = [
+  { name: "bluenoise", kind: "ordered", best: "realtime / GIF / even grain" },
+  { name: "ostromoukhov", kind: "error diffusion", best: "gradients, food, landscape" },
+  { name: "zhoufang", kind: "error diffusion", best: "portraits, fur, E-ink tone" },
+  { name: "structure", kind: "structure-aware", best: "text, anime lines, product edges" },
+];
 
 export default function DitherPage() {
   const keys = Object.keys(suites);
@@ -41,6 +48,9 @@ export default function DitherPage() {
     if (selected) return suite.panels.find((p) => p.id === selected) ?? null;
     return suite.panels.find((p) => p.is_preset) ?? suite.panels[0];
   }, [suite, selected]);
+
+  const original = suite?.panels.find((p) => p.id === "original");
+  const ditherPanels = suite?.panels.filter((p) => p.id !== "original") ?? [];
 
   if (!suite) {
     return (
@@ -57,13 +67,23 @@ export default function DitherPage() {
     <article>
       <H1>Dithering</H1>
       <P>
-        Contact sheets for every <InlineCode>--image-type</InlineCode> × algorithm.
-        The preset choice is marked ★. Histogram tonality is recorded per panel.
+        Contact sheets for every <InlineCode>--image-type</InlineCode> × algorithm,
+        with the continuous-tone original shown first. Preset choice is marked ★.
       </P>
       <Note>
-        Algorithms: threshold, floyd, ordered, atkinson, jarvis, stucki. Refresh with{" "}
+        Classic: threshold, floyd, ordered, atkinson, jarvis, stucki. Modern: bluenoise,
+        ostromoukhov, zhoufang, structure. Refresh with{" "}
         <InlineCode>npm run dither && npm run gen</InlineCode>.
       </Note>
+
+      <Table
+        headers={["Algorithm", "Class", "Best for"]}
+        rows={ALGO_NOTES.map((a) => [
+          <InlineCode key={a.name}>{a.name}</InlineCode>,
+          a.kind,
+          a.best,
+        ])}
+      />
 
       <div className="mb-4 flex flex-wrap gap-1">
         {keys.map((k) => (
@@ -94,6 +114,25 @@ export default function DitherPage() {
       <P>
         Preset: <strong>{suite.preset_dither}</strong> — {suite.preset_note}
       </P>
+
+      {original ? (
+        <div className="mb-4">
+          <div className="mb-1 text-sm font-semibold">Original</div>
+          <a
+            href={assetUrl(original.file)}
+            target="_blank"
+            rel="noreferrer"
+            className="block max-w-md"
+          >
+            <img
+              src={assetUrl(original.file)}
+              alt={`${suite.image_type} original`}
+              className="w-full rounded-md border border-accent bg-white"
+            />
+          </a>
+        </div>
+      ) : null}
+
       <a
         href={assetUrl(suite.sheet)}
         target="_blank"
@@ -108,7 +147,7 @@ export default function DitherPage() {
       </a>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {suite.panels.map((p) => (
+        {ditherPanels.map((p) => (
           <button
             key={p.id}
             type="button"
@@ -120,7 +159,6 @@ export default function DitherPage() {
             ].join(" ")}
           >
             <img src={assetUrl(p.file)} alt={p.label} className="w-full bg-white" />
-
             <div className="space-y-0.5 p-2 text-xs">
               <div className="font-semibold">
                 {p.label}
@@ -134,7 +172,7 @@ export default function DitherPage() {
         ))}
       </div>
 
-      {panel ? (
+      {panel && panel.id !== "original" ? (
         <div className="mt-4 rounded-md border border-border bg-canvas-subtle p-3 font-mono text-xs">
           <div>
             selected={panel.label}
