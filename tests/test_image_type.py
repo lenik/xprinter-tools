@@ -25,22 +25,22 @@ class ImageTypeTests(unittest.TestCase):
     def test_preset_overrides(self) -> None:
         d, thr, adj, it = imageprint.resolve_image_render(image_type="portrait")
         self.assertEqual(it, "portrait")
-        self.assertEqual(d, "atkinson")
+        self.assertEqual(d, "zhoufang")
         self.assertGreater(adj.brightness, 0.0)
         d2, _, _, _ = imageprint.resolve_image_render(
             image_type="portrait", dither="floyd"
         )
         self.assertEqual(d2, "floyd")
 
-    def test_anime_default_floyd(self) -> None:
+    def test_anime_default_structure(self) -> None:
         d, _, adj, it = imageprint.resolve_image_render(image_type="anime")
         self.assertEqual(it, "anime")
-        self.assertEqual(d, "floyd")
+        self.assertEqual(d, "structure")
         self.assertGreater(adj.contrast, 0.0)
 
-    def test_scan_threshold(self) -> None:
+    def test_scan_structure(self) -> None:
         d, thr, _, _ = imageprint.resolve_image_render(image_type="scan")
-        self.assertEqual(d, "threshold")
+        self.assertEqual(d, "structure")
         self.assertGreaterEqual(thr, 128)
 
     def test_histogram_high_key_raises_waterline(self) -> None:
@@ -74,7 +74,7 @@ class ImageTypeTests(unittest.TestCase):
                 scale="fit",
                 fit="cover",
             )
-        self.assertEqual(plan.dither, "atkinson")
+        self.assertEqual(plan.dither, "zhoufang")
         self.assertIsNotNone(plan.tonality)
         self.assertGreater(plan.waterline, 0)
 
