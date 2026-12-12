@@ -1,3 +1,11 @@
+xprinter-tools (0.2.0) unstable; urgency=medium
+
+  * Modern dither: bluenoise, ostromoukhov, zhoufang, structure
+  * Retuned --image-type presets; document scan fixture
+  * Developer docs site (GitHub Pages / Vercel) with dither compare UI
+
+ -- Lenik <lenik@bodz.net>  Sat, 12 Dec 2026 22:06:00 +0800
+
 xprinter-tools (0.1.0) unstable; urgency=medium
 
   * Initial release
