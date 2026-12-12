@@ -17,14 +17,23 @@ except ImportError:
     _HAS_WEASYPRINT = False
 
 try:
+    import fitz  # noqa: F401  — PyMuPDF
+
+    _HAS_FITZ = True
+except ImportError:
+    _HAS_FITZ = False
+
+try:
     import markdown  # noqa: F401
 
     _HAS_MARKDOWN = True
 except ImportError:
     _HAS_MARKDOWN = False
 
-_needs_weasy = unittest.skipUnless(
-    _HAS_WEASYPRINT, "weasyprint not installed"
+# Doc→PDF→raster needs both WeasyPrint and PyMuPDF; either may be absent in CI.
+_needs_doc_render = unittest.skipUnless(
+    _HAS_WEASYPRINT and _HAS_FITZ,
+    "weasyprint/pymupdf not installed",
 )
 _needs_markdown = unittest.skipUnless(
     _HAS_MARKDOWN, "python-markdown not installed"
@@ -50,7 +59,7 @@ class DocPrintTests(unittest.TestCase):
         self.assertEqual(sorted(p.suffix.lower() for p in docs), [".md", ".pdf"])
         self.assertEqual([p.suffix for p in unk], [".xyz"])
 
-    @_needs_weasy
+    @_needs_doc_render
     def test_txt_to_jobs_fit_one_page(self) -> None:
         geo = tspl.LabelGeometry(width_mm=100, height_mm=63, gap_mm=2)
         with tempfile.TemporaryDirectory() as td:
@@ -72,7 +81,7 @@ class DocPrintTests(unittest.TestCase):
         self.assertEqual(plan.page_count, 1)
         self.assertEqual(plan.scale, "fit")
 
-    @_needs_weasy
+    @_needs_doc_render
     def test_md_check_pages(self) -> None:
         geo = tspl.LabelGeometry(width_mm=100, height_mm=63, gap_mm=2)
         with tempfile.TemporaryDirectory() as td:
@@ -84,7 +93,7 @@ class DocPrintTests(unittest.TestCase):
         self.assertGreaterEqual(len(jobs), 1)
         self.assertIn(b"PRINT 1,1", jobs[0][0])
 
-    @_needs_weasy
+    @_needs_doc_render
     def test_md_fit_contain_enlarges(self) -> None:
         geo = tspl.LabelGeometry(width_mm=100, height_mm=63, gap_mm=2)
         with tempfile.TemporaryDirectory() as td:
@@ -103,7 +112,7 @@ class DocPrintTests(unittest.TestCase):
         self.assertEqual(plan.scale, "fit")
         self.assertGreater(plan.scale_factor, 1.0)
 
-    @_needs_weasy
+    @_needs_doc_render
     def test_md_fit_defaults_one_page(self) -> None:
         geo = tspl.LabelGeometry(width_mm=100, height_mm=63, gap_mm=2)
         with tempfile.TemporaryDirectory() as td:
@@ -116,7 +125,7 @@ class DocPrintTests(unittest.TestCase):
         _job, plan = jobs[0]
         self.assertEqual(plan.page_count, 1)
 
-    @_needs_weasy
+    @_needs_doc_render
     def test_fit_one_sheet_fills_width_not_tiles(self) -> None:
         """fit-count=1 must be one continuous sheet, not stitched page-columns."""
         geo = tspl.LabelGeometry(width_mm=96.859, height_mm=62.704, gap_mm=1.685)
@@ -145,7 +154,7 @@ class DocPrintTests(unittest.TestCase):
         self.assertGreaterEqual(plan.placed_w_dots, int(label_w * 0.85))
         self.assertEqual(plan.page_count, 1)
 
-    @_needs_weasy
+    @_needs_doc_render
     def test_fit_width_columns(self) -> None:
         geo = tspl.LabelGeometry(width_mm=50, height_mm=30, gap_mm=2)
         with tempfile.TemporaryDirectory() as td:
