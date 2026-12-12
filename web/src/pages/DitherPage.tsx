@@ -128,8 +128,8 @@ export default function DitherPage() {
           <div className="mb-2 flex flex-wrap items-baseline gap-2">
             <span className="text-sm font-semibold">Compare</span>
             <span className="text-sm text-fg-muted">
-              original ↔ <InlineCode>{chosen.label}</InlineCode>
-              {chosen.is_preset ? " ★ preset" : " (demo pick)"}
+              <InlineCode>{chosen.label}</InlineCode> (left) ↔ original (right)
+              {chosen.is_preset ? " · ★ preset" : " · demo pick"}
             </span>
           </div>
           <CompareSlider
