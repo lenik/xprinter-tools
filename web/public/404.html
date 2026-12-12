@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>xprinter-tools</title>
+    <script>
+      // GitHub Pages SPA fallback: rewrite /xprinter-tools/<route> → /xprinter-tools/?/<route>
+      (function () {
+        var path = location.pathname;
+        var base = "/xprinter-tools";
+        if (path.indexOf(base) === 0) {
+          var rest = path.slice(base.length) || "/";
+          location.replace(
+            base + "/?/" + rest.replace(/^\//, "") + location.search + location.hash,
+          );
+        }
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>
