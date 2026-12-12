@@ -1,0 +1,36 @@
+# Keep the native source tarball lean. Patterns are tar --exclude globs
+# (also matched against each path component). See dpkg-source(1) -I.
+tar-ignore = .git
+tar-ignore = .githooks
+tar-ignore = .cursor
+tar-ignore = .github
+tar-ignore = .vscode
+tar-ignore = .idea
+tar-ignore = build
+tar-ignore = builddir
+tar-ignore = dist
+tar-ignore = node_modules
+tar-ignore = __pycache__
+tar-ignore = meson-info
+tar-ignore = meson-logs
+tar-ignore = meson-private
+tar-ignore = debian/build
+tar-ignore = debian/.debhelper
+tar-ignore = debian/xprinter-tools
+tar-ignore = web
+tar-ignore = demo
+tar-ignore = docs/vendor
+tar-ignore = packaging/*/build
+tar-ignore = packaging/*/out
+tar-ignore = packaging/*/stage
+tar-ignore = *.pyc
+tar-ignore = *.pyo
+tar-ignore = *.deb
+tar-ignore = *.changes
+tar-ignore = *.buildinfo
+tar-ignore = *.dsc
+tar-ignore = *.tar.xz
+tar-ignore = *.tar.gz
+tar-ignore = *.zip
+tar-ignore = untitled.texi
+tar-ignore = vercel.json
