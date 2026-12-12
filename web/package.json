@@ -6,9 +6,7 @@
   "scripts": {
     "gen": "python3 scripts/generate_from_source.py",
     "dither": "cd .. && PYTHONPATH=src python3 web/scripts/render_dither_tests.py",
-    "predev": "npm run gen",
     "dev": "vite",
-    "prebuild": "npm run gen",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },
