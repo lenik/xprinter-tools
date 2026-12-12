@@ -13,6 +13,17 @@ from PIL import Image, ImageEnhance, ImageOps
 
 from . import tspl
 
+# Pillow < 9.1 (e.g. Ubuntu 22.04) lacks Image.Resampling / Image.Transpose.
+_RESAMPLE_LANCZOS = getattr(
+    getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS
+)
+_RESAMPLE_BILINEAR = getattr(
+    getattr(Image, "Resampling", Image), "BILINEAR", Image.BILINEAR
+)
+_TRANSPOSE_ROTATE_90 = getattr(
+    getattr(Image, "Transpose", Image), "ROTATE_90", Image.ROTATE_90
+)
+
 DitherName = Literal[
     "none",
     "threshold",
@@ -234,7 +245,7 @@ def analyze_histogram(gray: Image.Image) -> HistogramTone:
         scale = (400_000 / (w * h)) ** 0.5
         sample = gray.resize(
             (max(1, int(w * scale)), max(1, int(h * scale))),
-            Image.Resampling.BILINEAR,
+            _RESAMPLE_BILINEAR,
         )
     hist = sample.histogram()[:256]
     total = sum(hist) or 1
@@ -574,7 +585,7 @@ def layout_for_fit_count(
             factor = min(factor, 1.0)
         dw = max(1, int(round(sw * factor)))
         dh = max(1, int(round(sh * factor)))
-        scaled = src.resize((dw, dh), Image.Resampling.LANCZOS)
+        scaled = src.resize((dw, dh), _RESAMPLE_LANCZOS)
         canvas_h = min(target_h, max(box_h, ((dh + box_h - 1) // box_h) * box_h))
         canvas = Image.new("RGB", (box_w, canvas_h), (255, 255, 255))
         canvas.paste(scaled, ((box_w - dw) // 2, 0))
@@ -590,7 +601,7 @@ def layout_for_fit_count(
             factor = min(factor, 1.0)
         dw = max(1, int(round(sw * factor)))
         dh = max(1, int(round(sh * factor)))
-        scaled = src.resize((dw, dh), Image.Resampling.LANCZOS)
+        scaled = src.resize((dw, dh), _RESAMPLE_LANCZOS)
         if allow_upscale:
             cols = c  # width forced to C pages; don't lose a column to rounding
         else:
@@ -608,7 +619,7 @@ def layout_for_fit_count(
             factor = min(factor, 1.0)
         dw = max(1, int(round(sw * factor)))
         dh = max(1, int(round(sh * factor)))
-        scaled = src.resize((dw, dh), Image.Resampling.LANCZOS)
+        scaled = src.resize((dw, dh), _RESAMPLE_LANCZOS)
         if allow_upscale:
             rows = c
         else:
@@ -627,9 +638,9 @@ def maybe_rotate_for_orientation(
     w, h = img.size
     is_landscape = w >= h
     if orientation == "landscape" and not is_landscape:
-        return img.transpose(Image.Transpose.ROTATE_90), True
+        return img.transpose(_TRANSPOSE_ROTATE_90), True
     if orientation == "portrait" and is_landscape:
-        return img.transpose(Image.Transpose.ROTATE_90), True
+        return img.transpose(_TRANSPOSE_ROTATE_90), True
     return img, False
 
 
@@ -1250,12 +1261,12 @@ def place_raster(
         if crop is not None:
             placed = img.crop(crop)
     elif place_fit == "cover":
-        resized = img.resize((rw, rh), Image.Resampling.LANCZOS)
+        resized = img.resize((rw, rh), _RESAMPLE_LANCZOS)
         assert crop is not None
         placed = resized.crop(crop)
     else:
         placed = (
-            img.resize((rw, rh), Image.Resampling.LANCZOS)
+            img.resize((rw, rh), _RESAMPLE_LANCZOS)
             if (rw, rh) != img.size
             else img
         )

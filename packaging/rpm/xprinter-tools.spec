@@ -3,6 +3,8 @@
 # srcversion is the unsanitized Meson/git version and names the tarball.
 %{!?version:%global version 0.0.0}
 %{!?srcversion:%global srcversion %{version}}
+# Python / script package — no ELF debuginfo payloads.
+%global debug_package %{nil}
 
 Name:           xprinter-tools
 Version:        %{version}
