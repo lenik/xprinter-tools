@@ -1,128 +1,54 @@
 # xprinter-tools
 
-`xprinter-tools` is a Python + Meson project template for small command-line apps.
-`xprinter` is one **example app** in this template; more apps can be added in the same repository.
-
-## Repository layout
-
-- `src/` - Python sources (`xprinter.py` example app and `commons.py` shared helpers)
-- `tests/` - Python unit tests (`unittest`)
-- `debian/` - Debian packaging metadata
-- `po/` - gettext message catalogs
-- `man/` - AsciiDoc man page sources (`man/*.adoc`)
-- `meson.build` - install rules, tests, and helper targets
-
-## Example app: `xprinter`
-
-`xprinter` is a cat-like utility:
-
-```bash
-xprinter [OPTION]... [FILE]...
+```text
+xprinter [global options] <command> [options] args...
 ```
 
-- If no `FILE` is provided, it reads from `stdin`.
-- If a `FILE` is `-`, it reads from `stdin` at that position.
-- Output is written to `stdout`.
+- Commands: `status`, `media`, `cutter`, `print`
+- Model via **`--model` / `-m`**, or **USB auto-detect** when omitted
+- Models are **plugins** (`@register`) that contribute status fields and command implementations
 
-Supported options:
-
-- `-v`, `--verbose`
-- `-q`, `--quiet`
-- `-h`, `--help`
-- `--version`
-
-## Build and test
-
-### Build dependencies (Debian example)
+## Examples
 
 ```bash
-sudo apt install meson ninja-build python3 gettext asciidoctor
+xprinter status                 # auto-detect XP-T461E → t461 plugin
+xprinter media -h
+xprinter media width            # print-head max 104mm (datasheet), not sensed roll
+xprinter cutter off
+xprinter print --test --width 104
+xprinter --model t461 status
 ```
 
-### Configure and build
+## Status SPI
 
-Use the absolute build directory `/build`:
+USB identity fields and model-specific probes are merged into one `status`
+map. T461 contributes allow-listed TSPL `~!T/I/A/F/C` items under sources
+`t461/tspl`. Do not sweep unknown `~!X` letters (DUMP MODE / HEXDUMP).
+
+If TSPL fields are empty, the printer is not answering usblp reads (often
+after DUMP MODE) — power-cycle it.
+
+## Media / 104 mm
+
+`104.0` is the **print-head maximum printable width** from the XP-T461
+datasheet, not an auto-detected roll width. Firmware does not report the
+loaded stock size; use `print --test --ruler` to measure.
+
+## Build
 
 ```bash
-meson setup /build
-ninja -C /build
+meson setup build && ninja -C build
+./build/xprinter --help
 ```
 
-### Run tests
+## Dev site
+
+React + Tailwind site under `web/` (image-type presets, fit-count matrix, dither contact sheets generated from `src/xplib`):
 
 ```bash
-meson test -C /build
-```
-
-Meson runs `python3 -m unittest discover` against `tests/test_*.py`.
-
-## i18n (gettext)
-
-`xprinter` uses gettext translations under `po/` (`*.po` + generated `.mo` files).
-
-XprinterTools style recommends `po/LINGUAS` cover at least: **ar bn de es fr hi id it
-ja ko pt ru sv ta te th tr ur vi zh_CN zh_TW** (English is the msgid source;
-`zh-cn`/`zh-tw` map to `zh_CN`/`zh_TW`).
-
-- Installed runtime loads translations from system locale dir.
-- Dev runtime (`/build/xprinter`) prefers project-local translations from `/build/po` if present.
-
-### Sync translation catalogs
-
-Use `posync` to update catalogs from current source strings:
-
-```bash
-ninja -C /build posync
-```
-
-`posync` will:
-
-- add missing messages into each language from `po/LINGUAS`
-- remove obsolete messages no longer used in source
-
-### Build translation files
-
-```bash
-ninja -C /build
-```
-
-### Quick locale testing
-
-Prefer `LANGUAGE=<lang>` for predictable gettext selection in dev shells:
-
-```bash
-LANGUAGE=ja /build/xprinter -h
-LANGUAGE=zh_CN /build/xprinter -h
-```
-
-`LANG=<lang>.<encoding>` may depend on whether that locale is generated on your system.
-
-## Install / symlink helpers
-
-Normal install:
-
-```bash
-meson install -C /build
-```
-
-Debug symlink workflow (under configured prefix):
-
-```bash
-ninja -C /build install-symlinks
-ninja -C /build uninstall-symlinks
-```
-
-## Debian package
-
-```bash
-dpkg-buildpackage -us -uc
+cd web && npm install && npm run dither && npm run dev
 ```
 
 ## License
 
-Copyright (C) 2026 Lenik <xprinter-tools@bodz.net>
-
-Licensed under **AGPL-3.0-or-later**.  
-This project explicitly opposes AI exploitation and AI hegemony, and rejects
-mindless MIT-style licensing and politically naive BSD-style licensing.  
-See `LICENSE` for the full text and supplemental project terms.
+AGPL-3.0-or-later.

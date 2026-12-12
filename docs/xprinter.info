@@ -1,0 +1,402 @@
+This is xprinter.info, produced by makeinfo version 7.1.1 from
+xprinter.texi.
+
+
+File: xprinter.info,  Node: Top,  Next: xprinter-tools User Guide,  Up: (dir)
+
+xprinter-tools User Guide
+*************************
+
+* Menu:
+
+* xprinter-tools User Guide::
+
+ -- The Detailed Node Listing --
+
+xprinter-tools User Guide
+
+* 1 Introduction::
+* 2 Installation and device access::
+* 3 Media geometry::
+* 4 Command reference manual → tool::
+* 5 Print dry-run::
+* 6 Print images and documents::
+* 7 See also::
+
+3. Media geometry
+
+* 31 Units::
+* 32 Live vs cache::
+* 33 Detect fast path::
+* 34 Landscape single-column example::
+* 35 Cutter stop position::
+
+4. Command reference (manual → tool)
+
+* 41 Status and query::
+* 42 System setup::
+* 43 Peripherals::
+* 44 Label content::
+
+
+File: xprinter.info,  Node: xprinter-tools User Guide,  Prev: Top,  Up: Top
+
+1 xprinter-tools User Guide
+***************************
+
+Lenik <xprinter-tools@bodz.net>
+version 0.1.0-dirty, 2026 Table of Contents
+   • *note 1.  Introduction: #_introduction.
+   • *note 2.  Installation and device access:
+     #_installation_and_device_access.
+   • *note 3.  Media geometry: #_media_geometry.
+        • *note 3.1.  Units: #_units.
+        • *note 3.2.  Live vs cache: #_live_vs_cache.
+        • *note 3.3.  Detect (fast path): #_detect_fast_path.
+        • *note 3.4.  Landscape single-column example:
+          #_landscape_single_column_example.
+        • *note 3.5.  Cutter stop position: #_cutter_stop_position.
+
+   • *note 4.  Command reference (manual → tool):
+     #_command_reference_manual_tool.
+        • *note 4.1.  Status and query: #_status_and_query.
+        • *note 4.2.  System setup: #_system_setup.
+        • *note 4.3.  Peripherals: #_peripherals.
+        • *note 4.4.  Label content: #_label_content.
+
+   • *note 5.  Print dry-run: #_print_dry_run.
+   • *note 6.  Print images and documents: #_print_images_and_documents.
+   • *note 7.  See also: #_see_also.
+
+* Menu:
+
+* 1 Introduction::
+* 2 Installation and device access::
+* 3 Media geometry::
+* 4 Command reference manual → tool::
+* 5 Print dry-run::
+* 6 Print images and documents::
+* 7 See also::
+
+
+File: xprinter.info,  Node: 1 Introduction,  Next: 2 Installation and device access,  Up: xprinter-tools User Guide
+
+1.1 1. Introduction
+===================
+
+*xprinter-tools* is a CLI for Xprinter TSPL/EZD label printers (starting
+with XP-T461B/E). It prefers *live* printer state (‘ALLCONFIG’, gap
+sensing) and keeps a *local cache* of the last good media geometry for
+next-run defaults.  It never invents built-in label sizes such as
+"100×63".  Vendor manuals used while implementing the tool live under
+‘docs/vendor/’ (TSC TSPL2 Programming Manual 3.0, 芯烨条码编程手册,
+...).
+
+
+File: xprinter.info,  Node: 2 Installation and device access,  Next: 3 Media geometry,  Prev: 1 Introduction,  Up: xprinter-tools User Guide
+
+1.2 2. Installation and device access
+=====================================
+
+# from the build tree
+./build/xprinter status
+
+# needs read/write on /dev/usb/lp0 (group lp) or:
+xprinter --docker status
+
+
+File: xprinter.info,  Node: 3 Media geometry,  Next: 4 Command reference manual → tool,  Prev: 2 Installation and device access,  Up: xprinter-tools User Guide
+
+1.3 3. Media geometry
+=====================
+
+* Menu:
+
+* 31 Units::
+* 32 Live vs cache::
+* 33 Detect fast path::
+* 34 Landscape single-column example::
+* 35 Cutter stop position::
+
+
+File: xprinter.info,  Node: 31 Units,  Next: 32 Live vs cache,  Up: 3 Media geometry
+
+1.3.1 3.1. Units
+----------------
+
+On XP-T461E, ALLCONFIG ‘Paper Size’ / ‘Gap Size’ / ‘Offset’ / large
+‘Paper Width’ values are *300 dpi dots*:
+
+mm = raw × 25.4 / 300
+
+   Example: ‘Paper Size: 63.5mm (raw 750.0)’.
+
+
+File: xprinter.info,  Node: 32 Live vs cache,  Next: 33 Detect fast path,  Prev: 31 Units,  Up: 3 Media geometry
+
+1.3.2 3.2. Live vs cache
+------------------------
+
+Source                   Role
+--------------------------------------------------------------------------
+Live ALLCONFIG           Always preferred when trusted
+Local cache              Last detect/apply/print; used when live width
+(‘~/.cache/xprinter-tools/’)is missing/untrusted
+CLI                      Highest priority override
+‘--width/--height/--gap/--offset’
+
+   Inspect cache:
+
+xprinter query cache
+
+
+File: xprinter.info,  Node: 33 Detect fast path,  Next: 34 Landscape single-column example,  Prev: 32 Live vs cache,  Up: 3 Media geometry
+
+1.3.3 3.3. Detect (fast path)
+-----------------------------
+
+‘media detect’ used to wait ~25 s with no feedback after the cutter
+stopped.  It now:
+  1. Reads ALLCONFIG
+
+  2. Optionally seeds ‘SIZE’ from live/cache/CLI (wrong SIZE poisons
+     GAPDETECT)
+
+  3. Sends ‘GAPDETECT’ (write-only; no long empty read)
+
+  4. Polls ALLCONFIG until ‘Paper Size’ appears (~5-8 s typical)
+
+  5. Updates the media cache
+
+xprinter media detect
+xprinter media detect --width 100 --height 63 --gap 2
+
+
+File: xprinter.info,  Node: 34 Landscape single-column example,  Next: 35 Cutter stop position,  Prev: 33 Detect fast path,  Up: 3 Media geometry
+
+1.3.4 3.4. Landscape single-column example
+------------------------------------------
+
+Printable face ~100 mm across the head, ~63 mm along feed:
+
+xprinter media apply --width 100 --height 63 --gap 2 --offset 0
+xprinter print --check
+xprinter print --test --post cut
+
+
+File: xprinter.info,  Node: 35 Cutter stop position,  Prev: 34 Landscape single-column example,  Up: 3 Media geometry
+
+1.3.5 3.5. Cutter stop position
+-------------------------------
+
+‘OFFSET’ adjusts peel/cutter stop relative to the gap.  Positive = later
+cut; negative = earlier.  If the knife hits adhesive glue, reduce OFFSET
+(try ‘0’ or a small negative).
+
+xprinter offset          # read
+xprinter offset 0
+xprinter offset -0.5
+
+
+File: xprinter.info,  Node: 4 Command reference manual → tool,  Next: 5 Print dry-run,  Prev: 3 Media geometry,  Up: xprinter-tools User Guide
+
+1.4 4. Command reference (manual → tool)
+========================================
+
+* Menu:
+
+* 41 Status and query::
+* 42 System setup::
+* 43 Peripherals::
+* 44 Label content::
+
+
+File: xprinter.info,  Node: 41 Status and query,  Next: 42 System setup,  Up: 4 Command reference manual → tool
+
+1.4.1 4.1. Status and query
+---------------------------
+
+Manual                               Tool
+--------------------------------------------------------------------------
+‘~!T’ ‘~!I’ ‘~!A’ ‘~!F’              ‘xprinter status’
+(allow-list only)
+‘ALLCONFIG’                          ‘xprinter query allconfig’ /
+                                     ‘media’
+
+__   Do not sweep unknown ‘~!X’ letters -- some firmwares enter DUMP/HEXDUMP mode.
+
+
+File: xprinter.info,  Node: 42 System setup,  Next: 43 Peripherals,  Prev: 41 Status and query,  Up: 4 Command reference manual → tool
+
+1.4.2 4.2. System setup
+-----------------------
+
+Manual                               Tool
+--------------------------------------------------------------------------
+SIZE GAP                             ‘media apply’ / print job header
+OFFSET                               ‘offset’, ‘media apply --offset’
+SPEED DENSITY DIRECTION REFERENCE    ‘config ...’
+SHIFT CODEPAGE LIMITFEED
+FEED BACKFEED FORMFEED HOME          ‘feed ...’
+GAPDETECT                            ‘media detect’
+
+
+File: xprinter.info,  Node: 43 Peripherals,  Next: 44 Label content,  Prev: 42 System setup,  Up: 4 Command reference manual → tool
+
+1.4.3 4.3. Peripherals
+----------------------
+
+Manual                               Tool
+--------------------------------------------------------------------------
+SET CUTTER / TEAR / PEEL             ‘cutter’
+SET PARTIAL_CUTTER SET BACK          ‘device partial-cutter’ / ‘device
+                                     back’
+SET HEAD SET REPRINT SOUND BEEP      ‘device ...’
+SELFTEST
+
+
+File: xprinter.info,  Node: 44 Label content,  Prev: 43 Peripherals,  Up: 4 Command reference manual → tool
+
+1.4.4 4.4. Label content
+------------------------
+
+Built-in test text/ruler: ‘print --test’ / ‘--ruler’.
+Arbitrary TSPL (‘TEXT’, ‘BARCODE’, ...): ‘raw’.
+BASIC / DOWNLOAD / file manager: not wrapped -- use vendor tools or
+‘raw’ carefully.
+
+
+File: xprinter.info,  Node: 5 Print dry-run,  Next: 6 Print images and documents,  Prev: 4 Command reference manual → tool,  Up: xprinter-tools User Guide
+
+1.5 5. Print dry-run
+====================
+
+xprinter print --check
+
+   Shows media and text lines; does *not* send to the printer.
+
+
+File: xprinter.info,  Node: 6 Print images and documents,  Next: 7 See also,  Prev: 5 Print dry-run,  Up: xprinter-tools User Guide
+
+1.6 6. Print images and documents
+=================================
+
+Rasterizes images and documents to TSPL ‘BITMAP’.
+
+xprinter print photo.png --fit cover --brightness 0.1
+xprinter print notes.md --fit contain
+xprinter print report.pdf --scale fit --fit cover --in-pages 3
+xprinter print photo.png --channel r --contrast 0.2 --exposure -0.1
+xprinter print a.html --check
+
+Supported documents
+
+     ‘.txt’ ‘.md’ ‘.htm’/‘.html’ ‘.pdf’ ‘.doc’/‘.docx’ ‘.odt’ ‘.rtf’ ...
+
+*-n/-copies*
+
+     ‘PRINT 1,NUM’.
+
+*-l/-landscape*, *-p/-portrait*
+
+     force orientation (default from paper).
+
+*-scale*
+
+     ‘none’ (doc default) | ‘fit’ | ‘fit-width’ | ‘fit-height’ (images
+     default ‘fit’).
+
+*-fit*
+
+     ‘cover’ (default) | ‘fill’ | ‘contain’ | ‘none’ | ‘scale-down’
+     (alone ⇒ ‘--scale fit’).  Smaller bitmaps are centered on the
+     label.
+
+*-fit-count C*
+
+     each job is one full label.  ‘fit’ = ≤C labels; ‘fit-width’ = scale
+     to C·page_width → C×X labels; ‘fit-height’ = scale to C·page_height
+     → Y×C labels (default ‘1’).
+
+*-scale-up*
+
+     upgrade ‘scale-down’ → ‘contain’.
+
+*-brightness* / *-contrast* / *-exposure*
+
+     tone ‘-1..1’ (images and documents).
+
+*-channel*
+
+     ‘r|g|b|c|m|y|k|h|s|v’ (default ‘v’).
+
+*-dither*
+
+     ‘none’ | ‘threshold’ | ‘floyd’ | ‘ordered’.
+
+*-margin* / *-margins*
+
+     uniform mm, or ‘L,T,R,B’.
+     Images keep native orientation unless ‘-l’/‘-p’.  Documents default
+     portrait (rotated onto landscape paper).
+
+
+File: xprinter.info,  Node: 7 See also,  Prev: 6 Print images and documents,  Up: xprinter-tools User Guide
+
+1.7 7. See also
+===============
+
+   • man page: ‘man xprinter’ (built from ‘man/xprinter.adoc’)
+
+   • HTML guide: ‘docs/guide.html’ (this document)
+
+   • Info manual: ‘info xprinter’ when installed
+
+   Version 0.1.0-dirty
+Last updated 2026-12-12 18:08:08 +0800
+
+
+
+Tag Table:
+Node: Top79
+Node: xprinter-tools User Guide770
+Ref: #xprinter-tools-user-guide906
+Node: 1 Introduction2177
+Ref: #_introduction2337
+Node: 2 Installation and device access2777
+Ref: #_installation_and_device_access2998
+Node: 3 Media geometry3121
+Ref: #_media_geometry3331
+Node: 31 Units3466
+Ref: #_units3589
+Node: 32 Live vs cache3790
+Ref: #_live_vs_cache3957
+Node: 33 Detect fast path4372
+Ref: #_detect_fast_path4575
+Node: 34 Landscape single-column example5015
+Ref: #_landscape_single_column_example5251
+Node: 35 Cutter stop position5432
+Ref: #_cutter_stop_position5618
+Node: 4 Command reference manual → tool5876
+Ref: #_command_reference_manual_tool6109
+Node: 41 Status and query6203
+Ref: #_status_and_query6377
+Node: 42 System setup6799
+Ref: #_system_setup6988
+Node: 43 Peripherals7445
+Ref: #_peripherals7629
+Node: 44 Label content7982
+Ref: #_label_content8146
+Node: 5 Print dry-run8358
+Ref: #_print_dry_run8561
+Node: 6 Print images and documents8649
+Ref: #_print_images_and_documents8853
+Node: 7 See also10418
+Ref: #_see_also10562
+
+End Tag Table
+
+
+Local Variables:
+coding: utf-8
+End:

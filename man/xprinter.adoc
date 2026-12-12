@@ -1,5 +1,5 @@
 = xprinter(1)
-Lenik <xprinter-tools@bodz.net>
+{project-author} <{project-email}>
 v{project-version}, {project-year}
 :doctype: manpage
 :manmanual: User Commands
@@ -9,45 +9,155 @@ v{project-version}, {project-year}
 
 == Name
 
-xprinter - concatenate files to standard output
+xprinter - control Xprinter / TSPL label printers
 
 == Synopsis
 
-*xprinter* [_OPTION_]... [_FILE_]...
+*xprinter* [_global-options_] _command_ [_options_] [_args_...]
 
 == Description
 
-Copy each _FILE_ to standard output in order.
-If _FILE_ is a single dash (*-*), read standard input at that position.
-If no _FILE_ is given, read standard input once.
+*xprinter* talks to Xprinter thermal label printers over USB usblp (`/dev/usb/lp*`)
+using TSPL/EZD. Commands are global; model plugins (SPI) implement behaviour.
+If *--model* is omitted, the tool auto-detects from USB.
 
-*xprinter* is similar in spirit to *cat*(1): it writes the concatenation of
-inputs to standard output.
+Paper geometry is read *live* from the printer (`ALLCONFIG`). After a successful
+`media detect` / `media apply` / `print`, values are also saved under
+`$XDG_CACHE_HOME/xprinter-tools/` and used as *next-run defaults* when live
+width is untrusted. There are **no built-in hardcoded label sizes**.
 
-== Options
+ALLCONFIG length fields on XP-T461E are converted as
+`mm = raw × 25.4 / 300` (300 dpi dots). Display form: `63.5mm (raw 750.0)`.
 
-*-v, --verbose*::
-  Print each file name (or ``standard input`` for *-*) to standard error
-  before copying that input.
-  Repeat for more verbose logging.
+== Global options
 
-*-q, --quiet*::
-  Suppress messages that would be printed by *--verbose*.
-  If both *--verbose* and *--quiet* are given, *--quiet* wins.
+*-m, --model* _NAME_::
+  Model plugin (e.g. *t461*). Default: USB auto-detect.
+
+*-d, --device* _PATH_::
+  usblp device node.
+
+*--json*::
+  JSON where applicable.
 
 *-h, --help*::
-  Print a usage summary and exit successfully.
+  Help. After a command for command help (`media -h`).
 
-*--version*::
-  Print version and license information and exit successfully.
+== Commands
 
-== Exit status
+=== status
 
-*0*::
-  Success.
+USB identity plus TSPL probes and media summary.
 
-*1*::
-  An error occurred (invalid options, unreadable file, or I/O error).
+=== media
+
+*info*:: Full report. +
+*geom*:: Width / height / gap / offset. +
+*width* / *height*:: Single dimensions. +
+*detect*:: `GAPDETECT` (feeds paper). Seeds `SIZE` from live/cache/`--width`… then
+polls `ALLCONFIG` (~5–8 s, not a blind 25 s wait). +
+*apply*:: Write `SIZE` / `GAP` / `OFFSET` from CLI, live, or cache.
+
+=== cutter
+
+Post-print mode: *cut*, *batch*, *tear*, *peel*, *off*, *none*, … +
+Official syntax: `SET CUTTER OFF|BATCH|<n>` (not `ON`).
+
+=== offset
+
+Read or set peel/cutter stop `OFFSET` (mm). Positive = later cut.
+
+=== feed
+
+*forward* / *back* (`--mm` or `--dots`), *form* (`FORMFEED`), *home*.
+
+=== config
+
+*show*, *speed*, *density*, *direction*, *reference*, *shift*, *codepage*, *limitfeed*.
+
+=== device
+
+*selftest*, *sound*, *beep*, *head*, *reprint*, *back* (`SET BACK`),
+*partial-cutter* (`SET PARTIAL_CUTTER`).
+
+=== print
+
+Print a built-in *--test* label, *images*, or *documents* (TSPL `BITMAP`).
+
+Documents:: `.txt` `.md` `.html` `.pdf` `.doc`/`.docx` `.odt` `.rtf` … +
+*-n, --copies* _NUM_:: copies per label. +
+*-l, --landscape* / *-p, --portrait*:: content orientation (default from paper aspect). +
+*--scale* _none|fit|fit-width|fit-height_:: scaling (images default *fit*, docs *none*). +
+*--fit* _fill|cover|contain|none_:: object-fit on one label (alone ⇒ `--scale fit`; default *cover*). Smaller bitmaps are *centered*. +
+*--fit-count* _C_:: each output is one full label (a tile you assemble). *fit*: ≤C labels; *fit-width*: scale to C·page_width → *C×X* labels; *fit-height*: scale to C·page_height → *Y×C* labels (default *1*). +
+*--scale-up*:: allow `contain` / fit-width / fit-height to enlarge. +
+*--image-type* _portrait|animal|food|landscape|product|scan|anime_:: dither/tone preset; histogram sets the binarization waterline. +
+*--dither* _none|threshold|floyd|ordered_:: raster dither. +
+*--brightness* / *--contrast* / *--exposure* _-1..1_:: tone (images and documents). +
+*--channel* _r|g|b|c|m|y|k|h|s|v_:: grayscale source channel (default *v*). +
+*--margin* _MM_ / *--margins* _L,T,R,B_:: margins in mm. +
+Images keep native orientation unless *-l*/*-p*; documents default *portrait* (rotated onto landscape paper). +
+*--check*:: show plan/text; do not print. +
+Geometry: CLI > live trusted > cache.
+
+=== raw
+
+Send raw TSPL from stdin, *--file*, or *--command*.
+
+=== query
+
+*allconfig* — full dump. *cache* — local media cache.
+
+== Manual mapping (tool organization)
+
+[cols="1,2",options="header"]
+|===
+| Manual area | xprinter command
+
+| SIZE GAP OFFSET GAPDETECT ALLCONFIG
+| media, offset, query
+
+| SET CUTTER / PEEL / TEAR / PARTIAL_CUTTER / BACK
+| cutter, device, offset
+
+| FEED BACKFEED FORMFEED HOME
+| feed
+
+| SPEED DENSITY DIRECTION REFERENCE SHIFT CODEPAGE LIMITFEED
+| config
+
+| SELFTEST SOUND BEEP SET HEAD REPRINT
+| device
+
+| TEXT BARCODE … (label design)
+| print --test; else raw
+
+| Status ~!T ~!I ~!A ~!F
+| status (allow-listed only)
+
+| BASIC / DOWNLOAD / FILES
+| not exposed (use vendor tools / raw cautiously)
+|===
+
+== Examples
+
+----
+xprinter status
+xprinter media detect
+xprinter media geom
+xprinter query cache
+xprinter offset 0
+xprinter print --check
+xprinter print --test --post cut
+xprinter feed forward --mm 5
+xprinter config show
+xprinter raw -c 'HOME'
+----
+
+== Files
+
+*$XDG_CACHE_HOME/xprinter-tools/media-*.json*::
+  Cached media geometry per printer serial.
 
 == Author
 
@@ -55,12 +165,5 @@ Written by {project-author} <{project-email}>.
 
 == Copyright
 
-Copyright (C) {project-year}.
+Copyright (C) {project-year} {project-author}.
 License AGPL-3.0-or-later.
-This is free software: you are free to change and redistribute it under the
-terms of the GNU Affero General Public License.
-There is NO WARRANTY, to the extent permitted by law.
-See the LICENSE file in the source distribution for the full license text,
-including supplemental terms stating this project opposes AI exploitation and
-AI hegemony, and rejects mindless MIT-style licensing and politically naive
-BSD-style licensing.

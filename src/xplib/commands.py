@@ -1,0 +1,412 @@
+# Copyright (C) 2026 Lenik <xprinter-tools@bodz.net>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Global commands — implementations come from model plugins (SPI)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import textwrap
+
+from . import tspl
+from .format import format_status_report, print_tree
+from .models.base import GlobalOptions, UnsupportedCommand
+from .plugin import build_status_report, pick_device_and_model
+
+COMMANDS = (
+    "status",
+    "media",
+    "cutter",
+    "offset",
+    "feed",
+    "config",
+    "device",
+    "print",
+    "raw",
+    "query",
+)
+
+_CUTTER_STATES = ["off", "on", "tear", "peel", "none", "cut", "batch", "cutter_off"]
+_POST_CHOICES = ["keep", "none", "tear", "peel", "cut", "batch", "off", "on", "cutter_off"]
+
+
+def _post_help_epilog() -> str:
+    lines = ["Post-print / cutter modes (TSPL2 SET CUTTER / TEAR / PEEL):", ""]
+    for key in (
+        "keep",
+        "cut",
+        "on",
+        "batch",
+        "tear",
+        "peel",
+        "none",
+        "off",
+        "cutter_off",
+    ):
+        lines.append(f"  {key:11s}  {tspl.POST_ACTION_HELP[key]}")
+    lines.append("")
+    lines.append("Note: official TSPL uses SET CUTTER OFF|BATCH|<n>, not SET CUTTER ON.")
+    return "\n".join(lines)
+
+
+def add_command_parsers(sub: argparse._SubParsersAction) -> None:
+    p = sub.add_parser("status", help="USB + model status fields (plugin SPI)")
+    p.set_defaults(command="status")
+
+    p = sub.add_parser(
+        "media",
+        help="Detect/apply media (live printer + local cache defaults)",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=textwrap.dedent(
+            """\
+            Topics:
+              info|geom|width|height  Read live ALLCONFIG
+              detect   GAPDETECT (polls ~5–8s; seeds from live/cache/--flags)
+              apply    Write SIZE/GAP/OFFSET (live/cache/--flags)
+
+            Geometry priority for print/apply: CLI > live trusted > cache.
+            No built-in hardcoded label sizes.
+            """
+        ),
+    )
+    p.add_argument(
+        "topic",
+        nargs="?",
+        default="info",
+        choices=["info", "geom", "width", "height", "detect", "apply"],
+        metavar="topic",
+    )
+    p.add_argument("--width", type=float, default=None)
+    p.add_argument("--height", type=float, default=None)
+    p.add_argument("--gap", type=float, default=None)
+    p.add_argument("--gap-offset", type=float, default=None, dest="gap_offset")
+    p.add_argument("--offset", type=float, default=None)
+    p.set_defaults(command="media")
+
+    p = sub.add_parser(
+        "cutter",
+        help="SET CUTTER / TEAR / PEEL",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=_post_help_epilog(),
+    )
+    p.add_argument("state", choices=_CUTTER_STATES, metavar="mode")
+    p.set_defaults(command="cutter")
+
+    p = sub.add_parser(
+        "offset",
+        help="Peel/cutter stop OFFSET (TSPL OFFSET)",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Positive mm = later cut (more feed past gap). Negative = earlier.",
+    )
+    p.add_argument(
+        "mm",
+        nargs="?",
+        type=float,
+        default=None,
+        help="Set OFFSET in mm; omit to read current",
+    )
+    p.set_defaults(command="offset")
+
+    p = sub.add_parser("feed", help="FEED / BACKFEED / FORMFEED / HOME")
+    p.add_argument("action", choices=["forward", "back", "form", "home"])
+    p.add_argument("--mm", type=float, default=None)
+    p.add_argument("--dots", type=int, default=None)
+    p.set_defaults(command="feed")
+
+    p = sub.add_parser("config", help="SPEED DENSITY DIRECTION REFERENCE SHIFT CODEPAGE…")
+    p.add_argument(
+        "topic",
+        choices=["show", "speed", "density", "direction", "reference", "shift", "codepage", "limitfeed"],
+    )
+    p.add_argument("value", nargs="?", default=None, help="For speed/density/codepage/limitfeed")
+    p.add_argument("--mirror", type=int, default=0, help="DIRECTION mirror bit")
+    p.add_argument("-x", type=int, default=0, help="REFERENCE/SHIFT x")
+    p.add_argument("-y", type=int, default=0, help="REFERENCE/SHIFT y")
+    p.set_defaults(command="config")
+
+    p = sub.add_parser("device", help="SELFTEST SOUND BEEP SET HEAD/REPRINT/BACK/PARTIAL_CUTTER")
+    p.add_argument(
+        "action",
+        choices=["selftest", "sound", "beep", "head", "reprint", "back", "partial-cutter"],
+    )
+    p.add_argument("state", nargs="?", default=None, help="on/off or BACK/PARTIAL mode")
+    p.add_argument("--kind", default="", help="SELFTEST kind")
+    p.add_argument("--level", type=int, default=2)
+    p.add_argument("--interval", type=int, default=100)
+    p.set_defaults(command="device")
+
+    p = sub.add_parser(
+        "print",
+        help="Print images/documents or a test label (TSPL BITMAP)",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=_post_help_epilog()
+        + textwrap.dedent(
+            """
+
+            Images / documents:
+              xprinter print photo.png --fit contain --brightness 0.1
+              xprinter print notes.md --scale fit
+              xprinter print poster.png --scale fit-width --fit-count 3
+              xprinter print report.pdf --scale fit-height --fit-count 2
+
+            --scale none|fit|fit-width|fit-height
+                 images default fit; docs default none
+            --fit fill|cover|contain|none
+                 object-fit on one label (alone ⇒ --scale fit;
+                 default: cover for images, contain for documents)
+            --fit-count C   (each output job = one full label / \"tile\" you assemble)
+                 fit         → pack into ≤C labels (default 1); object-fit fills each
+                 fit-width   → scale to C·page_width → C×X separate labels
+                 fit-height  → scale to C·page_height → Y×C separate labels
+            --scale-up         allow contain / fit-width / fit-height to enlarge
+            Tone (images + docs): --brightness/--contrast/--exposure/--channel
+            --image-type portrait|animal|food|landscape|product|scan|anime
+                 picks dither+tone preset; histogram sets binarization waterline;
+                 explicit --dither / tone / --threshold override the preset.
+            contain/none center the BITMAP on the label when smaller.
+            Images: auto rotates to paper; -l/-p force orientation.
+            Documents default portrait (rotated onto landscape paper).
+            """
+        ),
+    )
+    p.add_argument(
+        "files",
+        nargs="*",
+        metavar="FILE",
+        help="Image or document file(s); omit with --test",
+    )
+    p.add_argument("--test", action="store_true", help="Built-in test label")
+    p.add_argument(
+        "--check",
+        action="store_true",
+        help="Show what would print; do not send to printer",
+    )
+    p.add_argument(
+        "-n",
+        "--copies",
+        type=int,
+        default=1,
+        metavar="NUM",
+        help="Copies per label (PRINT 1,NUM)",
+    )
+    orient = p.add_mutually_exclusive_group()
+    orient.add_argument(
+        "-l",
+        "--landscape",
+        action="store_true",
+        help="Force landscape content (rotate if needed)",
+    )
+    orient.add_argument(
+        "-p",
+        "--portrait",
+        action="store_true",
+        help="Force portrait content (rotate if needed)",
+    )
+    p.add_argument(
+        "--scale",
+        choices=["none", "fit", "fit-width", "fit-height"],
+        default=None,
+        help="Scale mode (default: fit for images, none for documents)",
+    )
+    p.add_argument(
+        "--fit",
+        nargs="?",
+        const="cover",
+        default=None,
+        choices=["fill", "cover", "contain", "none"],
+        help="Object-fit on one label (alone ⇒ --scale fit; default cover)",
+    )
+    p.add_argument(
+        "--fit-count",
+        type=int,
+        default=None,
+        metavar="C",
+        dest="fit_count",
+        help="fit: max pages; fit-width: scale to C cols (tiles=C×X); "
+        "fit-height: scale to C rows (tiles=Y×C)",
+    )
+    p.add_argument(
+        "--scale-up",
+        action="store_true",
+        dest="scale_up",
+        help="Allow contain / fit-width / fit-height to enlarge",
+    )
+    p.add_argument(
+        "--image-type",
+        dest="image_type",
+        default=None,
+        metavar="TYPE",
+        choices=[
+            "portrait",
+            "animal",
+            "food",
+            "landscape",
+            "product",
+            "scan",
+            "anime",
+        ],
+        help="Subject type → dither/tone preset: portrait|animal|food|"
+        "landscape|product|scan|anime",
+    )
+    p.add_argument(
+        "--dither",
+        choices=[
+            "none",
+            "threshold",
+            "floyd",
+            "ordered",
+            "atkinson",
+            "jarvis",
+            "stucki",
+        ],
+        default=None,
+        help="Raster dither (default: floyd, or from --image-type)",
+    )
+    p.add_argument(
+        "--threshold",
+        type=int,
+        default=None,
+        help="Base waterline 0–255 (default 128 or preset); locks auto histogram shift",
+    )
+    p.add_argument(
+        "--brightness",
+        type=float,
+        default=None,
+        metavar="VAL",
+        help="Image brightness -1.0..1.0 (default 0 or image-type preset)",
+    )
+    p.add_argument(
+        "--contrast",
+        type=float,
+        default=None,
+        metavar="VAL",
+        help="Image contrast -1.0..1.0 (default 0 or image-type preset)",
+    )
+    p.add_argument(
+        "--exposure",
+        type=float,
+        default=None,
+        metavar="VAL",
+        help="Image exposure -1.0..1.0 EV-like (default 0 or preset)",
+    )
+    p.add_argument(
+        "--channel",
+        choices=["r", "g", "b", "c", "m", "y", "k", "h", "s", "v"],
+        default=None,
+        help="Image channel before dither (default: v or image-type preset)",
+    )
+    p.add_argument(
+        "--margin",
+        type=float,
+        default=None,
+        metavar="MM",
+        help="Uniform margin mm on all sides",
+    )
+    p.add_argument(
+        "--margins",
+        default=None,
+        metavar="L,T,R,B",
+        help="Margins mm as L,T,R,B (or single value)",
+    )
+    p.add_argument("--width", type=float, default=None)
+    p.add_argument("--height", type=float, default=None)
+    p.add_argument("--gap", type=float, default=None)
+    p.add_argument("--offset", type=float, default=None)
+    p.add_argument("--post", choices=_POST_CHOICES, default="keep")
+    p.add_argument("--ruler", action="store_true")
+    p.set_defaults(command="print")
+
+    p = sub.add_parser("raw", help="Send raw TSPL (stdin / --file / --command)")
+    p.add_argument("-f", "--file", default=None)
+    p.add_argument("-c", "--command", default=None)
+    p.add_argument("--wait", type=float, default=1.0)
+    p.set_defaults(command="raw")
+
+    p = sub.add_parser("query", help="Dump ALLCONFIG or local media cache")
+    p.add_argument("what", choices=["allconfig", "cache"])
+    p.set_defaults(command="query")
+
+
+def _resolve(g: GlobalOptions) -> tuple:
+    return pick_device_and_model(g)
+
+
+def run_status(g: GlobalOptions, args: argparse.Namespace) -> int:
+    info, plugin = _resolve(g)
+    report = build_status_report(g, info, plugin)
+    data = report.as_dict()
+    if g.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        format_status_report(data)
+    return 0
+
+
+def run_media(g: GlobalOptions, args: argparse.Namespace) -> int:
+    info, plugin = _resolve(g)
+    data = plugin.media(g, args, info)
+    if g.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        print_tree(data)
+    return 0
+
+
+def run_cutter(g: GlobalOptions, args: argparse.Namespace) -> int:
+    info, plugin = _resolve(g)
+    return plugin.cutter(g, args, info)
+
+
+def run_print(g: GlobalOptions, args: argparse.Namespace) -> int:
+    info, plugin = _resolve(g)
+    return plugin.print_job(g, args, info)
+
+
+def run_offset(g: GlobalOptions, args: argparse.Namespace) -> int:
+    info, plugin = _resolve(g)
+    return plugin.offset_cmd(g, args, info)
+
+
+def run_feed(g: GlobalOptions, args: argparse.Namespace) -> int:
+    info, plugin = _resolve(g)
+    return plugin.feed_cmd(g, args, info)
+
+
+def run_config(g: GlobalOptions, args: argparse.Namespace) -> int:
+    info, plugin = _resolve(g)
+    return plugin.config_cmd(g, args, info)
+
+
+def run_device(g: GlobalOptions, args: argparse.Namespace) -> int:
+    info, plugin = _resolve(g)
+    return plugin.device_cmd(g, args, info)
+
+
+def run_raw(g: GlobalOptions, args: argparse.Namespace) -> int:
+    info, plugin = _resolve(g)
+    return plugin.raw_cmd(g, args, info)
+
+
+def run_query(g: GlobalOptions, args: argparse.Namespace) -> int:
+    info, plugin = _resolve(g)
+    return plugin.query_cmd(g, args, info)
+
+
+def dispatch(g: GlobalOptions, args: argparse.Namespace) -> int:
+    cmd = getattr(args, "command", None)
+    handlers = {
+        "status": run_status,
+        "media": run_media,
+        "cutter": run_cutter,
+        "offset": run_offset,
+        "feed": run_feed,
+        "config": run_config,
+        "device": run_device,
+        "print": run_print,
+        "raw": run_raw,
+        "query": run_query,
+    }
+    if cmd not in handlers:
+        raise KeyError(f"unknown command {cmd!r}")
+    return handlers[cmd](g, args)

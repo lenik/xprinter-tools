@@ -1,0 +1,199 @@
+= xprinter-tools User Guide
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:toc: left
+:toclevels: 3
+:sectnums:
+:icons: font
+:source-highlighter: rouge
+
+== Introduction
+
+*xprinter-tools* is a CLI for Xprinter TSPL/EZD label printers (starting with
+XP-T461B/E). It prefers *live* printer state (`ALLCONFIG`, gap sensing) and
+keeps a *local cache* of the last good media geometry for next-run defaults.
+It never invents built-in label sizes such as ``100×63''.
+
+Vendor manuals used while implementing the tool live under
+`docs/vendor/` (TSC TSPL2 Programming Manual 3.0, 芯烨条码编程手册, …).
+
+== Installation and device access
+
+----
+# from the build tree
+./build/xprinter status
+
+# needs read/write on /dev/usb/lp0 (group lp) or:
+xprinter --docker status
+----
+
+== Media geometry
+
+=== Units
+
+On XP-T461E, ALLCONFIG `Paper Size` / `Gap Size` / `Offset` / large
+`Paper Width` values are *300 dpi dots*:
+
+----
+mm = raw × 25.4 / 300
+----
+
+Example: `Paper Size: 63.5mm (raw 750.0)`.
+
+=== Live vs cache
+
+[cols="1,2",options="header"]
+|===
+| Source | Role
+
+| Live ALLCONFIG
+| Always preferred when trusted
+
+| Local cache (`~/.cache/xprinter-tools/`)
+| Last detect/apply/print; used when live width is missing/untrusted
+
+| CLI `--width/--height/--gap/--offset`
+| Highest priority override
+|===
+
+Inspect cache:
+
+----
+xprinter query cache
+----
+
+=== Detect (fast path)
+
+`media detect` used to wait ~25 s with no feedback after the cutter stopped.
+It now:
+
+. Reads ALLCONFIG
+. Optionally seeds `SIZE` from live/cache/CLI (wrong SIZE poisons GAPDETECT)
+. Sends `GAPDETECT` (write-only; no long empty read)
+. Polls ALLCONFIG until `Paper Size` appears (~5–8 s typical)
+. Updates the media cache
+
+----
+xprinter media detect
+xprinter media detect --width 100 --height 63 --gap 2
+----
+
+=== Landscape single-column example
+
+Printable face ~100 mm across the head, ~63 mm along feed:
+
+----
+xprinter media apply --width 100 --height 63 --gap 2 --offset 0
+xprinter print --check
+xprinter print --test --post cut
+----
+
+=== Cutter stop position
+
+`OFFSET` adjusts peel/cutter stop relative to the gap.
+Positive = later cut; negative = earlier. If the knife hits adhesive glue,
+reduce OFFSET (try `0` or a small negative).
+
+----
+xprinter offset          # read
+xprinter offset 0
+xprinter offset -0.5
+----
+
+== Command reference (manual → tool)
+
+=== Status and query
+
+|===
+| Manual | Tool
+
+| `~!T` `~!I` `~!A` `~!F` (allow-list only)
+| `xprinter status`
+
+| `ALLCONFIG`
+| `xprinter query allconfig` / `media`
+|===
+
+WARNING: Do not sweep unknown `~!X` letters — some firmwares enter DUMP/HEXDUMP mode.
+
+=== System setup
+
+|===
+| Manual | Tool
+
+| SIZE GAP
+| `media apply` / print job header
+
+| OFFSET
+| `offset`, `media apply --offset`
+
+| SPEED DENSITY DIRECTION REFERENCE SHIFT CODEPAGE LIMITFEED
+| `config …`
+
+| FEED BACKFEED FORMFEED HOME
+| `feed …`
+
+| GAPDETECT
+| `media detect`
+|===
+
+=== Peripherals
+
+|===
+| Manual | Tool
+
+| SET CUTTER / TEAR / PEEL
+| `cutter`
+
+| SET PARTIAL_CUTTER SET BACK
+| `device partial-cutter` / `device back`
+
+| SET HEAD SET REPRINT SOUND BEEP SELFTEST
+| `device …`
+|===
+
+=== Label content
+
+Built-in test text/ruler: `print --test` / `--ruler`. +
+Arbitrary TSPL (`TEXT`, `BARCODE`, …): `raw`. +
+BASIC / DOWNLOAD / file manager: not wrapped — use vendor tools or `raw` carefully.
+
+== Print dry-run
+
+----
+xprinter print --check
+----
+
+Shows media and text lines; does **not** send to the printer.
+
+== Print images and documents
+
+Rasterizes images and documents to TSPL `BITMAP`.
+
+----
+xprinter print photo.png --fit cover --brightness 0.1
+xprinter print notes.md --fit contain
+xprinter print report.pdf --scale fit --fit cover --in-pages 3
+xprinter print photo.png --channel r --contrast 0.2 --exposure -0.1
+xprinter print a.html --check
+----
+
+Supported documents:: `.txt` `.md` `.htm`/`.html` `.pdf` `.doc`/`.docx` `.odt` `.rtf` … +
+*-n/--copies*:: `PRINT 1,NUM`. +
+*-l/--landscape*, *-p/--portrait*:: force orientation (default from paper). +
+*--scale*:: `none` (doc default) | `fit` | `fit-width` | `fit-height` (images default `fit`). +
+*--fit*:: `cover` (default) | `fill` | `contain` | `none` (alone ⇒ `--scale fit`). Smaller bitmaps are centered on the label. +
+*--fit-count C*:: each job is one full label. `fit` = ≤C labels; `fit-width` = scale to C·page_width → C×X labels; `fit-height` = scale to C·page_height → Y×C labels (default `1`). +
+*--scale-up*:: allow `contain` / fit-width / fit-height to enlarge. +
+*--image-type*:: `portrait` | `animal` | `food` | `landscape` | `product` | `scan` | `anime` — dither/tone preset; histogram sets waterline. +
+*--brightness* / *--contrast* / *--exposure*:: tone `-1..1` (images and documents). +
+*--channel*:: `r|g|b|c|m|y|k|h|s|v` (default `v`). +
+*--dither*:: `none` | `threshold` | `floyd` | `ordered`. +
+*--margin* / *--margins*:: uniform mm, or `L,T,R,B`. +
+Images keep native orientation unless `-l`/`-p`. Documents default portrait (rotated onto landscape paper).
+
+== See also
+
+* man page: `man xprinter` (built from `man/xprinter.adoc`)
+* HTML guide: `docs/guide.html` (this document)
+* Info manual: `info xprinter` when installed

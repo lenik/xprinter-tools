@@ -1,0 +1,108 @@
+{
+  "ditherAlgorithms": [
+    "none",
+    "threshold",
+    "floyd",
+    "ordered",
+    "atkinson",
+    "jarvis",
+    "stucki"
+  ],
+  "presets": [
+    {
+      "type": "portrait",
+      "aliases": [
+        "portrait"
+      ],
+      "dither": "atkinson",
+      "brightness": 0.05,
+      "contrast": 0.08,
+      "exposure": 0.0,
+      "channel": "v",
+      "threshold": 128,
+      "note": "skin/highlights: Atkinson discards 1/4 error → cleaner faces"
+    },
+    {
+      "type": "animal",
+      "aliases": [
+        "animal",
+        "pet"
+      ],
+      "dither": "atkinson",
+      "brightness": 0.1,
+      "contrast": 0.12,
+      "exposure": 0.0,
+      "channel": "v",
+      "threshold": 128,
+      "note": "eyes/fur pop; Atkinson avoids muddy midtones"
+    },
+    {
+      "type": "food",
+      "aliases": [
+        "food"
+      ],
+      "dither": "floyd",
+      "brightness": 0.1,
+      "contrast": 0.08,
+      "exposure": 0.0,
+      "channel": "v",
+      "threshold": 128,
+      "note": "texture & gloss: full error diffusion keeps tonal food detail"
+    },
+    {
+      "type": "landscape",
+      "aliases": [
+        "landscape",
+        "scenery"
+      ],
+      "dither": "floyd",
+      "brightness": 0.12,
+      "contrast": 0.05,
+      "exposure": 0.0,
+      "channel": "v",
+      "threshold": 128,
+      "note": "skies/gradients: Floyd preserves continuous tone"
+    },
+    {
+      "type": "product",
+      "aliases": [
+        "product"
+      ],
+      "dither": "atkinson",
+      "brightness": 0.12,
+      "contrast": 0.1,
+      "exposure": 0.0,
+      "channel": "v",
+      "threshold": 128,
+      "note": "product on light bg: crisp graphic look"
+    },
+    {
+      "type": "scan",
+      "aliases": [
+        "scan",
+        "document"
+      ],
+      "dither": "threshold",
+      "brightness": 0.0,
+      "contrast": 0.15,
+      "exposure": 0.0,
+      "channel": "v",
+      "threshold": 140,
+      "note": "text/diagrams: hard threshold, no speckles"
+    },
+    {
+      "type": "anime",
+      "aliases": [
+        "anime",
+        "illustration"
+      ],
+      "dither": "floyd",
+      "brightness": 0.04,
+      "contrast": 0.1,
+      "exposure": 0.0,
+      "channel": "v",
+      "threshold": 128,
+      "note": "soft anime shade: Floyd; --dither atkinson|ordered for cel/screentone"
+    }
+  ]
+}

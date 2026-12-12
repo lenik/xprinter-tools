@@ -1,0 +1,1307 @@
+# Copyright (C) 2026 Lenik <xprinter-tools@bodz.net>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Rasterize images to TSPL BITMAP jobs (dither, margins, orientation)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, Optional, Sequence, Union
+
+from PIL import Image, ImageEnhance, ImageOps
+
+from . import tspl
+
+DitherName = Literal[
+    "none",
+    "threshold",
+    "floyd",
+    "ordered",
+    "atkinson",
+    "jarvis",
+    "stucki",
+]
+OrientationName = Literal["auto", "landscape", "portrait"]
+ScaleName = Literal["none", "fit", "fit-width", "fit-height"]
+FitMode = Literal["fill", "cover", "contain", "none"]
+ChannelName = Literal["r", "g", "b", "c", "m", "y", "k", "h", "s", "v"]
+ImageType = Literal[
+    "portrait",
+    "animal",
+    "food",
+    "landscape",
+    "product",
+    "scan",
+    "anime",
+]
+Tonality = Literal["high-key", "low-key", "mid-key", "high-contrast"]
+
+SCALE_NAMES: tuple[ScaleName, ...] = ("none", "fit", "fit-width", "fit-height")
+FIT_MODES: tuple[FitMode, ...] = ("fill", "cover", "contain", "none")
+DITHER_NAMES: tuple[DitherName, ...] = (
+    "none",
+    "threshold",
+    "floyd",
+    "ordered",
+    "atkinson",
+    "jarvis",
+    "stucki",
+)
+CHANNEL_NAMES: tuple[ChannelName, ...] = (
+    "r",
+    "g",
+    "b",
+    "c",
+    "m",
+    "y",
+    "k",
+    "h",
+    "s",
+    "v",
+)
+IMAGE_TYPE_NAMES: tuple[ImageType, ...] = (
+    "portrait",
+    "animal",
+    "food",
+    "landscape",
+    "product",
+    "scan",
+    "anime",
+)
+
+# English aliases → canonical ImageType.
+IMAGE_TYPE_ALIASES: dict[str, ImageType] = {
+    "portrait": "portrait",
+    "animal": "animal",
+    "pet": "animal",
+    "food": "food",
+    "landscape": "landscape",
+    "scenery": "landscape",
+    "product": "product",
+    "scan": "scan",
+    "document": "scan",
+    "anime": "anime",
+    "illustration": "anime",
+}
+
+
+@dataclass
+class MarginsMm:
+    left: float = 0.0
+    top: float = 0.0
+    right: float = 0.0
+    bottom: float = 0.0
+
+    @classmethod
+    def parse(cls, text: Optional[str], *, uniform: Optional[float] = None) -> "MarginsMm":
+        if uniform is not None and text:
+            raise ValueError("use either --margin or --margins, not both")
+        if uniform is not None:
+            u = float(uniform)
+            return cls(u, u, u, u)
+        if not text:
+            return cls()
+        parts = [p.strip() for p in text.replace(" ", "").split(",")]
+        if len(parts) == 1:
+            u = float(parts[0])
+            return cls(u, u, u, u)
+        if len(parts) == 4:
+            return cls(float(parts[0]), float(parts[1]), float(parts[2]), float(parts[3]))
+        raise ValueError("--margins needs M or L,T,R,B (mm)")
+
+
+@dataclass
+class ImageAdjust:
+    """Tone / channel controls applied before dither (images)."""
+
+    brightness: float = 0.0  # -1 .. 1
+    contrast: float = 0.0  # -1 .. 1
+    exposure: float = 0.0  # -1 .. 1 (EV-like, ×2^exposure)
+    channel: ChannelName = "v"
+
+    def clamp(self) -> "ImageAdjust":
+        def _c(v: float) -> float:
+            return max(-1.0, min(1.0, float(v)))
+
+        ch = self.channel.lower()  # type: ignore[assignment]
+        if ch not in CHANNEL_NAMES:
+            raise ValueError(f"channel must be one of {', '.join(CHANNEL_NAMES)}")
+        return ImageAdjust(
+            brightness=_c(self.brightness),
+            contrast=_c(self.contrast),
+            exposure=_c(self.exposure),
+            channel=ch,  # type: ignore[arg-type]
+        )
+
+
+@dataclass(frozen=True)
+class ImagePreset:
+    """Dither + tone defaults for a subject type (thermal 1-bit)."""
+
+    dither: DitherName
+    brightness: float = 0.0
+    contrast: float = 0.0
+    exposure: float = 0.0
+    channel: ChannelName = "v"
+    threshold: int = 128
+    note: str = ""
+
+
+# Tuned for XP-T461E / thermal dot-gain: prefer kernels that under-ink a bit.
+# Tuned against demo/me.jpg + demo/lenik.png contact sheets.
+IMAGE_PRESETS: dict[ImageType, ImagePreset] = {
+    "portrait": ImagePreset(
+        dither="atkinson",
+        brightness=0.05,
+        contrast=0.08,
+        note="skin/highlights: Atkinson discards 1/4 error → cleaner faces",
+    ),
+    "animal": ImagePreset(
+        dither="atkinson",
+        brightness=0.10,
+        contrast=0.12,
+        note="eyes/fur pop; Atkinson avoids muddy midtones",
+    ),
+    "food": ImagePreset(
+        dither="floyd",
+        brightness=0.10,
+        contrast=0.08,
+        note="texture & gloss: full error diffusion keeps tonal food detail",
+    ),
+    "landscape": ImagePreset(
+        dither="floyd",
+        brightness=0.12,
+        contrast=0.05,
+        note="skies/gradients: Floyd preserves continuous tone",
+    ),
+    "product": ImagePreset(
+        dither="atkinson",
+        brightness=0.12,
+        contrast=0.10,
+        note="product on light bg: crisp graphic look",
+    ),
+    "scan": ImagePreset(
+        dither="threshold",
+        brightness=0.0,
+        contrast=0.15,
+        threshold=140,
+        note="text/diagrams: hard threshold, no speckles",
+    ),
+    "anime": ImagePreset(
+        dither="floyd",
+        brightness=0.04,
+        contrast=0.10,
+        note="soft anime shade: Floyd; --dither atkinson|ordered for cel/screentone",
+    ),
+}
+
+# Back-compat aliases
+PhotoPreset = ImagePreset
+PHOTO_PRESETS = IMAGE_PRESETS
+PHOTO_TYPE_NAMES = IMAGE_TYPE_NAMES
+
+
+@dataclass(frozen=True)
+class HistogramTone:
+    """Luminance histogram summary used to set the binarization waterline."""
+
+    tonality: Tonality
+    mean: float
+    median: float
+    p10: float
+    p90: float
+    stdev: float
+    waterline: int  # effective threshold after tonality shift
+
+
+def analyze_histogram(gray: Image.Image) -> HistogramTone:
+    """Classify high-key / low-key / mid-key / high-contrast from an ``L`` image."""
+    if gray.mode != "L":
+        gray = gray.convert("L")
+    # Downsample for speed on large photos.
+    sample = gray
+    w, h = gray.size
+    if w * h > 400_000:
+        scale = (400_000 / (w * h)) ** 0.5
+        sample = gray.resize(
+            (max(1, int(w * scale)), max(1, int(h * scale))),
+            Image.Resampling.BILINEAR,
+        )
+    hist = sample.histogram()[:256]
+    total = sum(hist) or 1
+    # Cumulative for percentiles.
+    cum = 0
+    p10 = p50 = p90 = 0
+    mean_acc = 0.0
+    for i, c in enumerate(hist):
+        mean_acc += i * c
+        cum += c
+        if cum >= total * 0.10 and p10 == 0 and i > 0:
+            p10 = i
+        if cum >= total * 0.50 and p50 == 0:
+            p50 = i
+        if cum >= total * 0.90 and p90 == 0:
+            p90 = i
+    mean = mean_acc / total
+    # Population stdev.
+    var = sum(((i - mean) ** 2) * c for i, c in enumerate(hist)) / total
+    stdev = var**0.5
+    spread = p90 - p10
+
+    if stdev >= 72 and spread >= 160:
+        tonality: Tonality = "high-contrast"
+    elif mean >= 168 or p50 >= 175:
+        tonality = "high-key"
+    elif mean <= 88 or p50 <= 80:
+        tonality = "low-key"
+    else:
+        tonality = "mid-key"
+
+    return HistogramTone(
+        tonality=tonality,
+        mean=round(mean, 2),
+        median=float(p50),
+        p10=float(p10),
+        p90=float(p90),
+        stdev=round(stdev, 2),
+        waterline=128,  # filled by waterline_from_tone
+    )
+
+
+def waterline_from_tone(
+    tone: HistogramTone,
+    *,
+    base_threshold: int = 128,
+) -> HistogramTone:
+    """Shift the binarization waterline from histogram tonality.
+
+    High-key (bright): raise waterline so only darker structure burns.
+    Low-key (dark): lower waterline so midtones are not crushed to black.
+    High-contrast: nudge toward Otsu-like mid between p10/p90.
+    """
+    base = max(0, min(255, int(base_threshold)))
+    if tone.tonality == "high-key":
+        # Bias toward keeping whites; print the darker features.
+        wl = int(round(base + 0.35 * (tone.mean - 128) + 8))
+    elif tone.tonality == "low-key":
+        wl = int(round(base + 0.35 * (tone.mean - 128) - 8))
+    elif tone.tonality == "high-contrast":
+        mid = 0.5 * (tone.p10 + tone.p90)
+        wl = int(round(0.5 * base + 0.5 * mid))
+    else:
+        wl = int(round(base + 0.20 * (tone.median - 128)))
+    wl = max(48, min(208, wl))
+    return HistogramTone(
+        tonality=tone.tonality,
+        mean=tone.mean,
+        median=tone.median,
+        p10=tone.p10,
+        p90=tone.p90,
+        stdev=tone.stdev,
+        waterline=wl,
+    )
+
+
+def normalize_image_type(value: Optional[str]) -> Optional[ImageType]:
+    if value is None or value == "":
+        return None
+    key = str(value).strip().lower()
+    hit = IMAGE_TYPE_ALIASES.get(key)
+    if hit is None:
+        raise ValueError(
+            f"unknown --image-type {value!r}; use one of: "
+            + ", ".join(IMAGE_TYPE_NAMES)
+        )
+    return hit
+
+
+# Back-compat
+normalize_photo_type = normalize_image_type
+
+
+def resolve_image_render(
+    *,
+    image_type: Optional[str] = None,
+    dither: Optional[str] = None,
+    threshold: Optional[int] = None,
+    brightness: Optional[float] = None,
+    contrast: Optional[float] = None,
+    exposure: Optional[float] = None,
+    channel: Optional[str] = None,
+) -> tuple[DitherName, int, ImageAdjust, Optional[ImageType]]:
+    """Merge --image-type preset with explicit CLI overrides.
+
+    Explicit ``--dither`` / tone flags win over the preset. Without a type,
+    dither defaults to floyd and tone to 0. ``threshold`` here is a *base*
+    waterline; ``place_raster`` refines it from the image histogram unless
+    the caller locked the threshold.
+    """
+    itype = normalize_image_type(image_type)
+    preset = IMAGE_PRESETS[itype] if itype else None
+
+    if dither is not None and dither != "":
+        dname: DitherName = dither  # type: ignore[assignment]
+    elif preset is not None:
+        dname = preset.dither
+    else:
+        dname = "floyd"
+    if dname not in DITHER_NAMES:
+        raise ValueError(f"unknown --dither {dither!r}")
+
+    thr = (
+        int(threshold)
+        if threshold is not None
+        else (preset.threshold if preset else 128)
+    )
+    thr = max(0, min(255, thr))
+
+    def _tone(cli: Optional[float], preset_v: float) -> float:
+        return float(preset_v if cli is None else cli)
+
+    adj = ImageAdjust(
+        brightness=_tone(brightness, preset.brightness if preset else 0.0),
+        contrast=_tone(contrast, preset.contrast if preset else 0.0),
+        exposure=_tone(exposure, preset.exposure if preset else 0.0),
+        channel=(  # type: ignore[arg-type]
+            channel
+            if channel is not None
+            else (preset.channel if preset else "v")
+        ),
+    ).clamp()
+    return dname, thr, adj, itype
+
+
+def resolve_photo_render(
+    *,
+    photo_type: Optional[str] = None,
+    image_type: Optional[str] = None,
+    dither: Optional[str] = None,
+    threshold: Optional[int] = None,
+    brightness: Optional[float] = None,
+    contrast: Optional[float] = None,
+    exposure: Optional[float] = None,
+    channel: Optional[str] = None,
+) -> tuple[DitherName, int, ImageAdjust, Optional[ImageType]]:
+    """Deprecated alias for :func:`resolve_image_render`."""
+    return resolve_image_render(
+        image_type=image_type or photo_type,
+        dither=dither,
+        threshold=threshold,
+        brightness=brightness,
+        contrast=contrast,
+        exposure=exposure,
+        channel=channel,
+    )
+
+
+@dataclass
+class ImageRenderPlan:
+    path: str
+    orientation: OrientationName
+    rotated: bool
+    dither: DitherName
+    margins: MarginsMm
+    label_w_mm: float
+    label_h_mm: float
+    printable_w_mm: float
+    printable_h_mm: float
+    image_w_px: int
+    image_h_px: int
+    placed_x_dots: int
+    placed_y_dots: int
+    placed_w_dots: int
+    placed_h_dots: int
+    copies: int
+    scale: ScaleName = "fit"
+    fit: FitMode = "cover"
+    scale_factor: float = 1.0
+    page_index: int = 1
+    page_count: int = 1
+    brightness: float = 0.0
+    contrast: float = 0.0
+    exposure: float = 0.0
+    channel: ChannelName = "v"
+    threshold: int = 128
+    tonality: Optional[Tonality] = None
+    histo_mean: float = 0.0
+    histo_median: float = 0.0
+    waterline: int = 128
+
+
+def default_orientation(label_w_mm: float, label_h_mm: float) -> OrientationName:
+    """Paper wider than tall → landscape; else portrait."""
+    return "landscape" if label_w_mm >= label_h_mm else "portrait"
+
+
+def resolve_orientation(
+    requested: Optional[str],
+    *,
+    label_w_mm: float,
+    label_h_mm: float,
+    default: OrientationName | str = "paper",
+) -> OrientationName:
+    """Resolve CLI orientation.
+
+    *default*:
+      - ``paper`` — follow label aspect (images historically).
+      - ``portrait`` / ``landscape`` — fixed content default (documents).
+      - ``native`` — do not rotate; keep source aspect (images).
+    """
+    if requested in ("landscape", "portrait"):
+        return requested  # type: ignore[return-value]
+    if default in ("portrait", "landscape"):
+        return default  # type: ignore[return-value]
+    if default == "native":
+        # Caller skips rotation when orientation stays "auto" + apply_orientation
+        # uses native; we return paper only as a label for the plan.
+        return default_orientation(label_w_mm, label_h_mm)
+    return default_orientation(label_w_mm, label_h_mm)
+
+
+def maybe_rotate_native(img: Image.Image) -> tuple[Image.Image, bool]:
+    """No-op rotate — keep the image's native orientation."""
+    return img, False
+
+
+def resolve_scale_fit(
+    *,
+    scale: Optional[str],
+    fit: Optional[str],
+    scale_up: bool = False,
+    default_scale: ScaleName = "fit",
+) -> tuple[ScaleName, FitMode]:
+    """Resolve CLI --scale/--fit/--scale-up into (scale, object-fit).
+
+    * ``--fit <object-fit>`` alone implies ``--scale fit``.
+    * ``--scale fit|fit-width|fit-height`` kept as-is (not overwritten by --fit).
+    * Object-fit default is ``cover`` when scaling; ``none`` when ``--scale none``.
+    * ``--scale-up`` allows ``contain`` / fit-width / fit-height to enlarge
+      (without it, contain never upscales).
+    """
+    del scale_up  # used by callers via allow_upscale; kept for API stability
+    fit_arg = fit
+    scale_arg = scale
+    if fit_arg is not None and scale_arg is None:
+        scale_arg = "fit"
+    if scale_arg is None:
+        scale_arg = default_scale
+    if scale_arg not in SCALE_NAMES:
+        raise ValueError(f"unknown --scale {scale_arg!r}")
+    scale_n: ScaleName = scale_arg  # type: ignore[assignment]
+    if scale_n == "none":
+        return "none", "none"
+    mode: FitMode = fit_arg if fit_arg is not None else "cover"  # type: ignore[assignment]
+    if mode not in FIT_MODES:
+        raise ValueError(f"unknown --fit {mode!r}")
+    return scale_n, mode
+
+
+def slice_grid(
+    img: Image.Image,
+    tile_w: int,
+    tile_h: int,
+    *,
+    max_tiles: Optional[int] = None,
+) -> list[Image.Image]:
+    """Slice *img* into tile_w×tile_h pages (row-major). Pads the last cells white."""
+    if tile_w <= 0 or tile_h <= 0:
+        raise ValueError("invalid tile size")
+    cols = max(1, (img.size[0] + tile_w - 1) // tile_w)
+    rows = max(1, (img.size[1] + tile_h - 1) // tile_h)
+    canvas_w = cols * tile_w
+    canvas_h = rows * tile_h
+    if img.size != (canvas_w, canvas_h):
+        canvas = Image.new("RGB", (canvas_w, canvas_h), (255, 255, 255))
+        canvas.paste(img.convert("RGB"), (0, 0))
+        img = canvas
+    else:
+        img = img.convert("RGB")
+    tiles: list[Image.Image] = []
+    for row in range(rows):
+        for col in range(cols):
+            if max_tiles is not None and len(tiles) >= max_tiles:
+                return tiles
+            x0 = col * tile_w
+            y0 = row * tile_h
+            tiles.append(img.crop((x0, y0, x0 + tile_w, y0 + tile_h)))
+    return tiles or [Image.new("RGB", (tile_w, tile_h), (255, 255, 255))]
+
+
+def layout_for_fit_count(
+    img: Image.Image,
+    box_w: int,
+    box_h: int,
+    *,
+    scale: ScaleName,
+    fit_count: int,
+    allow_upscale: bool = True,
+) -> tuple[list[Image.Image], float, tuple[int, int]]:
+    """Scale *img* into label tiles according to --scale + --fit-count C.
+
+    Returns ``(tiles, factor, (cols, rows))``.
+
+    * ``fit`` — C = max page count (pack into ≤C labels, vertical flow).
+    * ``fit-width`` — target width = C·page_width; height from aspect → C×X tiles
+      when upscaling is allowed.
+    * ``fit-height`` — target height = C·page_height; width from aspect → Y×C tiles
+      when upscaling is allowed.
+
+    When *allow_upscale* is false, never enlarge (factor ≤ 1): keep the document's
+    native size (e.g. rendered font size), but still shrink if it exceeds the
+    C-page budget. Tile grid then follows the scaled size (cols/rows ≤ C on the
+    constrained axis).
+    """
+    src = img.convert("RGB")
+    sw, sh = src.size
+    if sw <= 0 or sh <= 0:
+        raise ValueError("empty image for tiling")
+    c = max(1, int(fit_count))
+
+    if scale == "fit":
+        # Pack into ≤C pages (contain into box_w × C·box_h).
+        target_h = box_h * c
+        factor = min(box_w / sw, target_h / sh)
+        if not allow_upscale:
+            factor = min(factor, 1.0)
+        dw = max(1, int(round(sw * factor)))
+        dh = max(1, int(round(sh * factor)))
+        scaled = src.resize((dw, dh), Image.Resampling.LANCZOS)
+        canvas_h = min(target_h, max(box_h, ((dh + box_h - 1) // box_h) * box_h))
+        canvas = Image.new("RGB", (box_w, canvas_h), (255, 255, 255))
+        canvas.paste(scaled, ((box_w - dw) // 2, 0))
+        tiles = slice_grid(canvas, box_w, box_h, max_tiles=c)
+        return tiles, factor, (1, len(tiles))
+
+    if scale == "fit-width":
+        # Target width = C·page_width → C×X labels when upscaling.
+        target_w = c * box_w
+        factor = target_w / sw
+        if not allow_upscale:
+            # Keep native size (document font), only shrink if wider than C pages.
+            factor = min(factor, 1.0)
+        dw = max(1, int(round(sw * factor)))
+        dh = max(1, int(round(sh * factor)))
+        scaled = src.resize((dw, dh), Image.Resampling.LANCZOS)
+        if allow_upscale:
+            cols = c  # width forced to C pages; don't lose a column to rounding
+        else:
+            cols = min(c, max(1, (dw + box_w - 1) // box_w))
+        rows = max(1, (dh + box_h - 1) // box_h)
+        canvas = Image.new("RGB", (cols * box_w, rows * box_h), (255, 255, 255))
+        canvas.paste(scaled, (0, 0))
+        return slice_grid(canvas, box_w, box_h), factor, (cols, rows)
+
+    if scale == "fit-height":
+        # Target height = C·page_height → Y×C labels when upscaling.
+        target_h = c * box_h
+        factor = target_h / sh
+        if not allow_upscale:
+            factor = min(factor, 1.0)
+        dw = max(1, int(round(sw * factor)))
+        dh = max(1, int(round(sh * factor)))
+        scaled = src.resize((dw, dh), Image.Resampling.LANCZOS)
+        if allow_upscale:
+            rows = c
+        else:
+            rows = min(c, max(1, (dh + box_h - 1) // box_h))
+        cols = max(1, (dw + box_w - 1) // box_w)
+        canvas = Image.new("RGB", (cols * box_w, rows * box_h), (255, 255, 255))
+        canvas.paste(scaled, (0, 0))
+        return slice_grid(canvas, box_w, box_h), factor, (cols, rows)
+
+    raise ValueError(f"layout_for_fit_count: unsupported scale {scale!r}")
+
+
+def maybe_rotate_for_orientation(
+    img: Image.Image, orientation: OrientationName
+) -> tuple[Image.Image, bool]:
+    w, h = img.size
+    is_landscape = w >= h
+    if orientation == "landscape" and not is_landscape:
+        return img.transpose(Image.Transpose.ROTATE_90), True
+    if orientation == "portrait" and is_landscape:
+        return img.transpose(Image.Transpose.ROTATE_90), True
+    return img, False
+
+
+# Back-compat alias
+_maybe_rotate_for_orientation = maybe_rotate_for_orientation
+
+
+def extract_channel(img: Image.Image, channel: ChannelName = "v") -> Image.Image:
+    """Return an ``L`` image from the selected channel (default HSV value)."""
+    ch = channel.lower()
+    if ch not in CHANNEL_NAMES:
+        raise ValueError(f"unknown channel {channel!r}")
+    if ch in ("r", "g", "b"):
+        rgb = img.convert("RGB")
+        return rgb.getchannel({"r": 0, "g": 1, "b": 2}[ch])
+    if ch in ("c", "m", "y", "k"):
+        cmyk = img.convert("CMYK")
+        return cmyk.getchannel({"c": 0, "m": 1, "y": 2, "k": 3}[ch])
+    # h / s / v
+    hsv = img.convert("HSV")
+    return hsv.getchannel({"h": 0, "s": 1, "v": 2}[ch])
+
+
+def adjust_gray(
+    gray: Image.Image,
+    *,
+    brightness: float = 0.0,
+    contrast: float = 0.0,
+    exposure: float = 0.0,
+) -> Image.Image:
+    """Apply brightness/contrast/exposure in -1..1 on an ``L`` image."""
+    if gray.mode != "L":
+        gray = gray.convert("L")
+    b = max(-1.0, min(1.0, float(brightness)))
+    c = max(-1.0, min(1.0, float(contrast)))
+    e = max(-1.0, min(1.0, float(exposure)))
+    if abs(e) > 1e-9:
+        mul = 2.0**e
+
+        def _exp(p: int) -> int:
+            return max(0, min(255, int(round(p * mul))))
+
+        gray = gray.point(_exp)
+    if abs(b) > 1e-9:
+        gray = ImageEnhance.Brightness(gray).enhance(1.0 + b)
+    if abs(c) > 1e-9:
+        gray = ImageEnhance.Contrast(gray).enhance(1.0 + c)
+    return gray
+
+
+def _error_diffuse_gray(
+    gray: Image.Image,
+    offsets: Sequence[tuple[int, int, int]],
+    divisor: int,
+    *,
+    threshold: int = 128,
+) -> Image.Image:
+    """Serpentine error-diffusion → mode ``1`` (0=black, 255=white).
+
+    *offsets*: (dx, dy, weight) relative to current pixel; only +y / ±x ahead.
+    """
+    if gray.mode != "L":
+        gray = gray.convert("L")
+    w, h = gray.size
+    # float buffer so diffused error accumulates
+    buf = [[float(gray.getpixel((x, y))) for x in range(w)] for y in range(h)]
+    out = Image.new("1", (w, h))
+    op = out.load()
+    thr = float(threshold)
+    for y in range(h):
+        # Serpentine: alternate scan direction to break worm artifacts.
+        x_range = range(w) if (y % 2 == 0) else range(w - 1, -1, -1)
+        mirror = -1 if (y % 2 == 1) else 1
+        for x in x_range:
+            old = buf[y][x]
+            new = 0.0 if old < thr else 255.0
+            op[x, y] = 0 if new < 128 else 255
+            err = old - new
+            for dx, dy, weight in offsets:
+                nx = x + dx * mirror
+                ny = y + dy
+                if 0 <= nx < w and 0 <= ny < h:
+                    buf[ny][nx] += err * (weight / divisor)
+    return out
+
+
+def _dither_gray(
+    gray: Image.Image, method: DitherName, *, threshold: int = 128
+) -> Image.Image:
+    """Return mode '1' image (0=black, 255=white) from an ``L`` source."""
+    if gray.mode != "L":
+        gray = gray.convert("L")
+    if method == "none" or method == "threshold":
+        return gray.point(lambda p: 0 if p < threshold else 255, mode="1")
+    if method == "floyd":
+        # Pillow FS is fine; keep for speed. (Non-serpentine.)
+        return gray.convert("1", dither=Image.Dither.FLOYDSTEINBERG)
+    if method == "atkinson":
+        # Bill Atkinson (Mac): diffuse 6/8, discard 1/4 → lighter, graphic.
+        return _error_diffuse_gray(
+            gray,
+            (
+                (1, 0, 1),
+                (2, 0, 1),
+                (-1, 1, 1),
+                (0, 1, 1),
+                (1, 1, 1),
+                (0, 2, 1),
+            ),
+            8,
+            threshold=threshold,
+        )
+    if method == "jarvis":
+        # Jarvis–Judice–Ninke: wide kernel, smooth gradients.
+        return _error_diffuse_gray(
+            gray,
+            (
+                (1, 0, 7),
+                (2, 0, 5),
+                (-2, 1, 3),
+                (-1, 1, 5),
+                (0, 1, 7),
+                (1, 1, 5),
+                (2, 1, 3),
+                (-2, 2, 1),
+                (-1, 2, 3),
+                (0, 2, 5),
+                (1, 2, 3),
+                (2, 2, 1),
+            ),
+            48,
+            threshold=threshold,
+        )
+    if method == "stucki":
+        return _error_diffuse_gray(
+            gray,
+            (
+                (1, 0, 8),
+                (2, 0, 4),
+                (-2, 1, 2),
+                (-1, 1, 4),
+                (0, 1, 8),
+                (1, 1, 4),
+                (2, 1, 2),
+                (-2, 2, 1),
+                (-1, 2, 2),
+                (0, 2, 4),
+                (1, 2, 2),
+                (2, 2, 1),
+            ),
+            42,
+            threshold=threshold,
+        )
+    if method == "ordered":
+        # 8×8 Bayer — better tonal steps than 4×4 for anime/halftone.
+        bayer8 = (
+            (0, 48, 12, 60, 3, 51, 15, 63),
+            (32, 16, 44, 28, 35, 19, 47, 31),
+            (8, 56, 4, 52, 11, 59, 7, 55),
+            (40, 24, 36, 20, 43, 27, 39, 23),
+            (2, 50, 14, 62, 1, 49, 13, 61),
+            (34, 18, 46, 30, 33, 17, 45, 29),
+            (10, 58, 6, 54, 9, 57, 5, 53),
+            (42, 26, 38, 22, 41, 25, 37, 21),
+        )
+        px = gray.load()
+        w, h = gray.size
+        out = Image.new("1", (w, h))
+        op = out.load()
+        # Map threshold so 128 still ≈ mid-gray with matrix center.
+        scale = (threshold / 128.0) if threshold else 1.0
+        for y in range(h):
+            for x in range(w):
+                t = (bayer8[y & 7][x & 7] / 64.0) * 255.0 * scale
+                op[x, y] = 0 if px[x, y] < t else 255
+        return out
+    raise ValueError(f"unknown dither {method!r}")
+
+
+def _dither(img: Image.Image, method: DitherName, *, threshold: int = 128) -> Image.Image:
+    """Return mode '1' image; uses HSV value unless *img* is already ``L``."""
+    if img.mode == "L":
+        gray = img
+    else:
+        gray = extract_channel(ImageOps.exif_transpose(img), "v")
+    return _dither_gray(gray, method, threshold=threshold)
+
+
+def compute_fit_placement(
+    src_w: int,
+    src_h: int,
+    box_w: int,
+    box_h: int,
+    *,
+    fit: FitMode,
+    allow_upscale: bool = True,
+) -> tuple[int, int, float, tuple[int, int, int, int] | None]:
+    """Return (dest_w, dest_h, factor, optional_center_crop_box_on_resized).
+
+    *fill* — stretch to box (may distort).
+    *cover* — scale to cover, center-crop.
+    *contain* — scale to fit inside; upscales only when *allow_upscale*.
+    *none* — 1:1; crop if larger than box.
+    """
+    if src_w <= 0 or src_h <= 0 or box_w <= 0 or box_h <= 0:
+        raise ValueError("invalid fit dimensions")
+
+    if fit == "fill":
+        return box_w, box_h, (box_w / src_w + box_h / src_h) / 2.0, None
+
+    if fit == "none":
+        dw, dh = src_w, src_h
+        crop = None
+        if dw > box_w or dh > box_h:
+            left = max(0, (dw - box_w) // 2)
+            top = max(0, (dh - box_h) // 2)
+            crop = (left, top, left + min(dw, box_w), top + min(dh, box_h))
+            dw, dh = min(dw, box_w), min(dh, box_h)
+        return dw, dh, 1.0, crop
+
+    if fit == "cover":
+        factor = max(box_w / src_w, box_h / src_h)
+        rw = max(1, int(round(src_w * factor)))
+        rh = max(1, int(round(src_h * factor)))
+        left = max(0, (rw - box_w) // 2)
+        top = max(0, (rh - box_h) // 2)
+        crop = (left, top, left + box_w, top + box_h)
+        return rw, rh, factor, crop
+
+    # contain
+    factor = min(box_w / src_w, box_h / src_h)
+    if not allow_upscale:
+        factor = min(factor, 1.0)
+    dw = max(1, int(round(src_w * factor)))
+    dh = max(1, int(round(src_h * factor)))
+    return dw, dh, factor, None
+
+
+def compute_scale_size(
+    src_w: int,
+    src_h: int,
+    box_w: int,
+    box_h: int,
+    *,
+    scale: ScaleName | str = "fit",
+    fit: FitMode = "cover",
+    scale_up: bool = False,
+) -> tuple[int, int, float]:
+    """Single-label size helper → (dest_w, dest_h, factor)."""
+    scale_n, fit_n = resolve_scale_fit(
+        scale=scale if scale in SCALE_NAMES else "fit",
+        fit=None if scale == "none" else fit,
+        scale_up=scale_up,
+        default_scale="fit",
+    )
+    if scale_n == "none":
+        fit_n = "none"
+    # fit-width / fit-height on a *single* label ⇒ contain along that axis.
+    if scale_n in ("fit-width", "fit-height"):
+        dw, dh, factor, _ = compute_fit_placement(
+            src_w,
+            src_h,
+            box_w,
+            box_h,
+            fit="contain",
+            allow_upscale=scale_up,
+        )
+        return dw, dh, factor
+
+    dw, dh, factor, _crop = compute_fit_placement(
+        src_w,
+        src_h,
+        box_w,
+        box_h,
+        fit=fit_n,
+        allow_upscale=scale_up or fit_n in ("cover", "fill"),
+    )
+    if fit_n == "cover":
+        return box_w, box_h, factor
+    return dw, dh, factor
+
+
+def pack_1bit_rows(img: Image.Image) -> tuple[bytes, int, int]:
+    """Pack '1' image to TSPL BITMAP bytes (MSB left).
+
+    XP-T461E / usblp: a *cleared* bit burns black; a set bit stays white.
+    Pillow mode ``1`` uses 0=black, 255=white. Unused padding bits in the last
+    byte of each row must be white (set), or a black streak appears on the right.
+    """
+    if img.mode != "1":
+        raise ValueError("pack_1bit_rows expects mode '1'")
+    w, h = img.size
+    width_bytes = (w + 7) // 8
+    px = img.load()
+    # 0xFF = all white (no burn), then clear bits for black pixels.
+    out = bytearray([0xFF] * (width_bytes * h))
+    for y in range(h):
+        row = y * width_bytes
+        for x in range(w):
+            if px[x, y] == 0:
+                out[row + (x >> 3)] &= ~(0x80 >> (x & 7))
+    return bytes(out), width_bytes, h
+
+
+def trim_whitespace(
+    img: Image.Image,
+    *,
+    bg: tuple[int, int, int] = (255, 255, 255),
+    tol: int = 8,
+    pad: int = 2,
+) -> Image.Image:
+    """Crop near-background borders so fit can enlarge real content."""
+    rgb = img.convert("RGB")
+    w, h = rgb.size
+    px = rgb.load()
+    br, bg_, bb = bg
+
+    def _near(x: int, y: int) -> bool:
+        r, g, b = px[x, y]
+        return abs(r - br) <= tol and abs(g - bg_) <= tol and abs(b - bb) <= tol
+
+    top = 0
+    while top < h and all(_near(x, top) for x in range(w)):
+        top += 1
+    if top >= h:
+        return img
+    bottom = h - 1
+    while bottom > top and all(_near(x, bottom) for x in range(w)):
+        bottom -= 1
+    left = 0
+    while left < w and all(_near(left, y) for y in range(top, bottom + 1)):
+        left += 1
+    right = w - 1
+    while right > left and all(_near(right, y) for y in range(top, bottom + 1)):
+        right -= 1
+    left = max(0, left - pad)
+    top = max(0, top - pad)
+    right = min(w - 1, right + pad)
+    bottom = min(h - 1, bottom + pad)
+    return img.crop((left, top, right + 1, bottom + 1))
+
+
+def place_raster(
+    img: Image.Image,
+    geo: tspl.LabelGeometry,
+    *,
+    path: str = "",
+    orientation: OrientationName = "auto",
+    dither: DitherName = "floyd",
+    margins: Optional[MarginsMm] = None,
+    threshold: int = 128,
+    dpi: int = tspl.DPI,
+    copies: int = 1,
+    scale: ScaleName = "fit",
+    fit: FitMode = "cover",
+    scale_up: bool = False,
+    adjust: Optional[ImageAdjust] = None,
+    page_index: int = 1,
+    page_count: int = 1,
+    apply_orientation: bool = True,
+    apply_tone: bool = True,
+    auto_waterline: bool = True,
+) -> tuple[Image.Image, ImageRenderPlan]:
+    """Scale/dither a raster onto one label; return 1-bit image + plan.
+
+    When *auto_waterline* is true, the luminance histogram sets tonality
+    (high-key / low-key / …) and shifts the binarization waterline from
+    *threshold* (the base). Pass ``auto_waterline=False`` when the user
+    locked ``--threshold``.
+    """
+    margins = margins or MarginsMm()
+    adj = (adjust or ImageAdjust()).clamp()
+    scale_n, fit_n = resolve_scale_fit(
+        scale=scale, fit=fit, scale_up=scale_up, default_scale="fit"
+    )
+    if scale_n == "none":
+        fit_n = "none"
+
+    paper_orient = default_orientation(geo.width_mm, geo.height_mm)
+    if orientation in ("landscape", "portrait"):
+        orient = orientation
+    else:
+        # auto: match paper (portrait photo → rotate onto landscape label).
+        orient = paper_orient
+    if apply_orientation:
+        img, rotated = _maybe_rotate_for_orientation(img, orient)
+    else:
+        rotated = False
+
+    label_w = tspl.mm_to_dots(geo.width_mm, dpi)
+    label_h = tspl.mm_to_dots(geo.height_mm, dpi)
+    ml = tspl.mm_to_dots(margins.left, dpi)
+    mt = tspl.mm_to_dots(margins.top, dpi)
+    mr = tspl.mm_to_dots(margins.right, dpi)
+    mb = tspl.mm_to_dots(margins.bottom, dpi)
+    box_w = max(1, label_w - ml - mr)
+    box_h = max(1, label_h - mt - mb)
+
+    # Single-label object-fit (cover/contain/fill/…). Multi-tile layout is
+    # handled by layout_for_fit_count in render_images / docprint.
+    place_fit = fit_n
+    if scale_n in ("fit-width", "fit-height") and fit_n == "cover":
+        place_fit = "contain"
+    allow_up = scale_up or place_fit in ("cover", "fill")
+
+    rw, rh, factor, crop = compute_fit_placement(
+        img.size[0],
+        img.size[1],
+        box_w,
+        box_h,
+        fit=place_fit,
+        allow_upscale=allow_up,
+    )
+    if place_fit == "none":
+        placed = img
+        if crop is not None:
+            placed = img.crop(crop)
+    elif place_fit == "cover":
+        resized = img.resize((rw, rh), Image.Resampling.LANCZOS)
+        assert crop is not None
+        placed = resized.crop(crop)
+    else:
+        placed = (
+            img.resize((rw, rh), Image.Resampling.LANCZOS)
+            if (rw, rh) != img.size
+            else img
+        )
+
+    content_w, content_h = placed.size
+    # Center within the printable box; BITMAP x,y carry the offset (CLS = white).
+    x = ml + max(0, (box_w - content_w) // 2)
+    y = mt + max(0, (box_h - content_h) // 2)
+
+    rgb = placed.convert("RGB")
+    if apply_tone:
+        gray = extract_channel(rgb, adj.channel)
+        gray = adjust_gray(
+            gray,
+            brightness=adj.brightness,
+            contrast=adj.contrast,
+            exposure=adj.exposure,
+        )
+    else:
+        gray = extract_channel(rgb, "v") if rgb.mode != "L" else rgb
+
+    tone = analyze_histogram(gray)
+    if auto_waterline:
+        tone = waterline_from_tone(tone, base_threshold=threshold)
+        effective_thr = tone.waterline
+    else:
+        effective_thr = max(0, min(255, int(threshold)))
+        tone = HistogramTone(
+            tonality=tone.tonality,
+            mean=tone.mean,
+            median=tone.median,
+            p10=tone.p10,
+            p90=tone.p90,
+            stdev=tone.stdev,
+            waterline=effective_thr,
+        )
+
+    mono = _dither_gray(gray, dither, threshold=effective_thr)
+
+    plan = ImageRenderPlan(
+        path=path,
+        orientation=orient,
+        rotated=rotated,
+        dither=dither,
+        margins=margins,
+        label_w_mm=geo.width_mm,
+        label_h_mm=geo.height_mm,
+        printable_w_mm=round((box_w * 25.4) / dpi, 3),
+        printable_h_mm=round((box_h * 25.4) / dpi, 3),
+        image_w_px=content_w,
+        image_h_px=content_h,
+        placed_x_dots=x,
+        placed_y_dots=y,
+        placed_w_dots=content_w,
+        placed_h_dots=content_h,
+        copies=max(1, int(copies)),
+        scale=scale_n,
+        fit=fit_n,
+        scale_factor=round(factor, 4),
+        page_index=page_index,
+        page_count=page_count,
+        brightness=adj.brightness,
+        contrast=adj.contrast,
+        exposure=adj.exposure,
+        channel=adj.channel,
+        threshold=int(threshold),
+        tonality=tone.tonality,
+        histo_mean=tone.mean,
+        histo_median=tone.median,
+        waterline=effective_thr,
+    )
+    return mono, plan
+
+
+def prepare_image(
+    path: Union[str, Path],
+    geo: tspl.LabelGeometry,
+    *,
+    orientation: OrientationName = "auto",
+    dither: DitherName = "floyd",
+    margins: Optional[MarginsMm] = None,
+    threshold: int = 128,
+    dpi: int = tspl.DPI,
+    copies: int = 1,
+    scale: ScaleName = "fit",
+    fit: FitMode = "cover",
+    scale_up: bool = False,
+    adjust: Optional[ImageAdjust] = None,
+    auto_waterline: bool = True,
+) -> tuple[Image.Image, ImageRenderPlan]:
+    path = Path(path)
+    img = Image.open(path)
+    img = ImageOps.exif_transpose(img)
+    return place_raster(
+        img,
+        geo,
+        path=str(path),
+        orientation=orientation,
+        dither=dither,
+        margins=margins,
+        threshold=threshold,
+        dpi=dpi,
+        copies=copies,
+        scale=scale,
+        fit=fit,
+        scale_up=scale_up,
+        adjust=adjust,
+        auto_waterline=auto_waterline,
+    )
+
+
+def build_bitmap_job(
+    mono: Image.Image,
+    geo: tspl.LabelGeometry,
+    plan: ImageRenderPlan,
+    *,
+    post: tspl.PostAction = "keep",
+) -> bytes:
+    data, width_bytes, height = pack_1bit_rows(mono)
+    header = tspl.setup_lines(geo, post=post)
+    cmd = (
+        f"BITMAP {plan.placed_x_dots},{plan.placed_y_dots},"
+        f"{width_bytes},{height},0,"
+    ).encode("ascii")
+    tail = ("\r\n" + tspl.print_copies(1, plan.copies) + "\r\n").encode("ascii")
+    body = tspl.crlf_join(header).encode("ascii")
+    return body + cmd + data + tail
+
+
+def plan_summary(plan: ImageRenderPlan) -> list[str]:
+    m = plan.margins
+    lines = [
+        f"file: {plan.path}",
+        f"page: {plan.page_index}/{plan.page_count}",
+        f"label: {plan.label_w_mm:g}x{plan.label_h_mm:g}mm",
+        f"orientation: {plan.orientation}"
+        + (" (rotated 90°)" if plan.rotated else ""),
+        f"scale: {plan.scale} fit={plan.fit} factor={plan.scale_factor:g}",
+        f"dither: {plan.dither}",
+        f"channel: {plan.channel} brightness={plan.brightness:g} "
+        f"contrast={plan.contrast:g} exposure={plan.exposure:g}",
+    ]
+    if plan.tonality:
+        lines.append(
+            f"tonality: {plan.tonality} mean={plan.histo_mean:g} "
+            f"median={plan.histo_median:g} "
+            f"base_thr={plan.threshold} waterline={plan.waterline}"
+        )
+    lines.extend(
+        [
+            f"margins_mm: L={m.left:g} T={m.top:g} R={m.right:g} B={m.bottom:g}",
+            f"printable: {plan.printable_w_mm:g}x{plan.printable_h_mm:g}mm",
+            f"bitmap: {plan.placed_w_dots}x{plan.placed_h_dots} dots "
+            f"at ({plan.placed_x_dots},{plan.placed_y_dots}) (centered if smaller)",
+            f"copies: {plan.copies}",
+        ]
+    )
+    return lines
+
+
+def render_images(
+    paths: Sequence[Union[str, Path]],
+    geo: tspl.LabelGeometry,
+    *,
+    orientation: OrientationName = "auto",
+    dither: DitherName = "floyd",
+    margins: Optional[MarginsMm] = None,
+    threshold: int = 128,
+    dpi: int = tspl.DPI,
+    copies: int = 1,
+    post: tspl.PostAction = "keep",
+    scale: ScaleName = "fit",
+    fit: FitMode = "cover",
+    scale_up: bool = False,
+    fit_count: Optional[int] = None,
+    adjust: Optional[ImageAdjust] = None,
+    auto_waterline: bool = True,
+) -> list[tuple[bytes, ImageRenderPlan]]:
+    scale_n, fit_n = resolve_scale_fit(
+        scale=scale, fit=fit, scale_up=scale_up, default_scale="fit"
+    )
+    margins = margins or MarginsMm()
+    # Multi-tile when fit-width/height, or fit with an explicit --fit-count.
+    multi = scale_n in ("fit-width", "fit-height") or (
+        scale_n == "fit" and fit_count is not None
+    )
+    if multi and fit_count is None:
+        fit_count = 1
+
+    jobs: list[tuple[bytes, ImageRenderPlan]] = []
+    for path in paths:
+        if multi and fit_count and fit_count > 0 and scale_n != "none":
+            img = ImageOps.exif_transpose(Image.open(path))
+            paper_orient = default_orientation(geo.width_mm, geo.height_mm)
+            if orientation in ("landscape", "portrait"):
+                orient = orientation
+            else:
+                orient = paper_orient
+            img, _rot = maybe_rotate_for_orientation(img, orient)
+            label_w = tspl.mm_to_dots(geo.width_mm, dpi)
+            label_h = tspl.mm_to_dots(geo.height_mm, dpi)
+            ml = tspl.mm_to_dots(margins.left, dpi)
+            mt = tspl.mm_to_dots(margins.top, dpi)
+            mr = tspl.mm_to_dots(margins.right, dpi)
+            mb = tspl.mm_to_dots(margins.bottom, dpi)
+            box_w = max(1, label_w - ml - mr)
+            box_h = max(1, label_h - mt - mb)
+            tiles, factor, _grid = layout_for_fit_count(
+                img,
+                box_w,
+                box_h,
+                scale=scale_n,
+                fit_count=fit_count,
+                allow_upscale=scale_up,
+            )
+            page_count = len(tiles)
+            for i, tile in enumerate(tiles, start=1):
+                mono, plan = place_raster(
+                    tile,
+                    geo,
+                    path=str(path),
+                    orientation=orient,
+                    dither=dither,
+                    margins=margins,
+                    threshold=threshold,
+                    dpi=dpi,
+                    copies=copies,
+                    scale="fit",
+                    fit="fill",
+                    scale_up=True,
+                    adjust=adjust,
+                    page_index=i,
+                    page_count=page_count,
+                    apply_orientation=False,
+                    auto_waterline=auto_waterline,
+                )
+                plan.scale = scale_n
+                plan.fit = fit_n
+                plan.scale_factor = round(factor, 4)
+                jobs.append((build_bitmap_job(mono, geo, plan, post=post), plan))
+            continue
+
+        mono, plan = prepare_image(
+            path,
+            geo,
+            orientation=orientation,
+            dither=dither,
+            margins=margins,
+            threshold=threshold,
+            dpi=dpi,
+            copies=copies,
+            scale=scale_n,
+            fit=fit_n,
+            scale_up=scale_up,
+            adjust=adjust,
+            auto_waterline=auto_waterline,
+        )
+        jobs.append((build_bitmap_job(mono, geo, plan, post=post), plan))
+    return jobs

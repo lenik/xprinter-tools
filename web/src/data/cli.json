@@ -1,0 +1,62 @@
+{
+  "prog": "xprinter",
+  "commandNames": [
+    "status",
+    "media",
+    "cutter",
+    "offset",
+    "feed",
+    "config",
+    "device",
+    "print",
+    "raw",
+    "query"
+  ],
+  "commands": [
+    {
+      "name": "config",
+      "help": ""
+    },
+    {
+      "name": "cutter",
+      "help": ""
+    },
+    {
+      "name": "device",
+      "help": ""
+    },
+    {
+      "name": "feed",
+      "help": ""
+    },
+    {
+      "name": "media",
+      "help": ""
+    },
+    {
+      "name": "offset",
+      "help": ""
+    },
+    {
+      "name": "print",
+      "help": ""
+    },
+    {
+      "name": "query",
+      "help": ""
+    },
+    {
+      "name": "raw",
+      "help": ""
+    },
+    {
+      "name": "status",
+      "help": ""
+    }
+  ],
+  "version": "0.1.0",
+  "dpi": {
+    "head": 203,
+    "tspl": 300
+  }
+}

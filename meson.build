@@ -63,6 +63,48 @@ commons_mod = custom_target(
     install_dir: bindir,
 )
 
+# Library package for imports (installed + copied into builddir for /build/xprinter).
+install_subdir(
+    'src/xplib',
+    install_dir: py.get_install_dir(),
+    exclude_directories: ['__pycache__'],
+    exclude_files: ['*.pyc'],
+)
+
+xplib_sources = files(
+    'src/xplib/__init__.py',
+    'src/xplib/allconfig.py',
+    'src/xplib/cache.py',
+    'src/xplib/cli.py',
+    'src/xplib/commands.py',
+    'src/xplib/device.py',
+    'src/xplib/docprint.py',
+    'src/xplib/format.py',
+    'src/xplib/imageprint.py',
+    'src/xplib/ops.py',
+    'src/xplib/plugin.py',
+    'src/xplib/tspl.py',
+    'src/xplib/models/__init__.py',
+    'src/xplib/models/base.py',
+    'src/xplib/models/t461.py',
+)
+
+xplib_build = custom_target(
+    'xplib-builddir',
+    input: xplib_sources,
+    output: 'xplib.stamp',
+    command: [
+        'sh',
+        '-c',
+        'rm -rf "$2/xplib" && cp -a "$1" "$2/xplib" && touch "$3"',
+        'sh',
+        meson.project_source_root() / 'src' / 'xplib',
+        meson.project_build_root(),
+        '@OUTPUT@',
+    ],
+    build_by_default: true,
+)
+
 install_data(
     'xprinter.bash',
     install_dir: datadir / 'bash-completion' / 'completions',
@@ -95,6 +137,33 @@ custom_target(
     build_by_default: true,
     install: true,
     install_dir: mandir / 'man1',
+)
+
+# HTML + GNU info (AsciiDoc → html → texinfo → info via scripts/build-docs.sh)
+custom_target(
+    'xprinter-docs',
+    input: ['docs/guide.adoc', 'man/xprinter.adoc', 'scripts/build-docs.sh'],
+    output: ['guide.html', 'xprinter.info'],
+    command: [
+        'bash',
+        '-c',
+        # Avoid "\" line-continuations: Meson/Python eat them and break the recipe.
+        'set -euo pipefail; outdir="$1"; script="$2"; mkdir -p "$outdir"; '
+        + 'env PROJECT_VERSION="$3" PROJECT_YEAR="$4" PROJECT_AUTHOR="$5" PROJECT_EMAIL="$6" '
+        + 'bash "$script" "$outdir"; '
+        + 'cp -f "$outdir/guide.html" "$outdir/../guide.html"; '
+        + 'cp -f "$outdir/xprinter.info" "$outdir/../xprinter.info"',
+        'bash',
+        meson.project_build_root() / 'docs',
+        meson.project_source_root() / 'scripts' / 'build-docs.sh',
+        meson.project_version(),
+        '@0@'.format(project_year),
+        project_author,
+        project_email,
+    ],
+    build_by_default: true,
+    install: true,
+    install_dir: pkgdocdir,
 )
 
 test(
