@@ -139,6 +139,11 @@ map_deb_to_rpm() {
     pandoc) echo pandoc ;;
     texinfo) echo texinfo ;;
     python3-pil|python3-pillow) echo python3-pillow ;;
+    python3-markdown) echo python3-markdown ;;
+    python3-pymdownx) echo python3-pymdown-extensions ;;
+    weasyprint|python3-weasyprint) echo python3-weasyprint ;;
+    python3-pymupdf|python3-fitz) echo python3-pymupdf ;;
+    python3-docx) echo python3-docx ;;
     # packaging-only / skip
     debhelper|debhelper-compat|dh-*|build-essential|fakeroot|equivs|dpkg-dev|devscripts) ;;
     *) ;;

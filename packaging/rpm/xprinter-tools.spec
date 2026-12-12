@@ -25,11 +25,14 @@ BuildRequires:  texinfo
 
 Requires:       python3
 Requires:       python3-pillow
+Requires:       python3-markdown
+Requires:       weasyprint
+Requires:       python3-pymupdf
 
 %description
-xprinter-tools is a template repository for small Python command-line utilities.
-It currently ships the xprinter example application and Debian packaging
-metadata, and includes Python unittest integration.
+xprinter-tools provides the xprinter CLI for controlling Xprinter thermal
+label printers by model (for example t461 / XP-T461B / XP-T461E), including
+diagnostics, cutter control, and TSPL test printing.
 
 %prep
 %setup -q -n %{name}-%{srcversion}
@@ -50,11 +53,12 @@ meson install -C build --destdir=%{buildroot}
 
 %files
 %{_bindir}/xprinter
-%{_bindir}/common_lib.py
+%{_bindir}/commons.py
 %{_datadir}/bash-completion/completions/xprinter
 %{_mandir}/man1/xprinter.1*
 %{_datadir}/doc/%{name}/
 %{_datadir}/locale/*/LC_MESSAGES/xprinter-tools.mo
+/usr/lib/python3*/site-packages/xplib/
 
 %changelog
 * Thu Aug 20 2026 Lenik <xprinter-tools@bodz.net>
