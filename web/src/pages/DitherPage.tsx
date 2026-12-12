@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import CompareSlider from "../components/CompareSlider";
+import ContactSheet from "../components/ContactSheet";
 import { H1, H2, InlineCode, Note, P, Table } from "../components/Doc";
 import ditherTests from "../data/ditherTests.json";
 import { assetUrl } from "../lib/asset";
@@ -156,21 +157,16 @@ export default function DitherPage() {
 
       <H2>Contact sheet</H2>
       <P>
-        Click a result to preview it in the slider above (highlight updates; presets
+        Click a tile on the sheet or a card below to preview it (blue frame; presets
         unchanged).
       </P>
-      <a
-        href={assetUrl(suite.sheet)}
-        target="_blank"
-        rel="noreferrer"
-        className="mb-4 block"
-      >
-        <img
-          src={assetUrl(suite.sheet)}
-          alt={suite.title}
-          className="w-full rounded-md border border-border"
-        />
-      </a>
+      <ContactSheet
+        src={assetUrl(suite.sheet)}
+        alt={suite.title}
+        cells={suite.panels.map((p) => ({ id: p.id, label: p.label }))}
+        selectedId={chosen?.id ?? null}
+        onSelect={setDemoId}
+      />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {ditherPanels.map((p) => {
@@ -189,7 +185,11 @@ export default function DitherPage() {
                     : "border-border hover:border-fg-muted",
               ].join(" ")}
             >
-              <img src={assetUrl(p.file)} alt={p.label} className="w-full bg-white" />
+              <img
+                src={assetUrl(p.file)}
+                alt={p.label}
+                className="mx-auto block max-h-56 w-auto bg-[#f0f0f0] object-contain"
+              />
               <div className="space-y-0.5 p-2 text-xs">
                 <div className="font-semibold">
                   {p.label}

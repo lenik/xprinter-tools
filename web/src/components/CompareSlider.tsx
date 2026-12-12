@@ -17,7 +17,10 @@ type Props = {
   className?: string;
 };
 
-/** Before/after overlay with a vertical wipe controlled by a slider (demo UI). */
+/**
+ * Before/after wipe: both images stay fixed and centered in the canvas;
+ * only the vertical clip edge moves.
+ */
 export default function CompareSlider({
   beforeSrc,
   afterSrc,
@@ -27,19 +30,9 @@ export default function CompareSlider({
   className = "",
 }: Props) {
   const [split, setSplit] = useState(defaultSplit);
-  const [frameW, setFrameW] = useState(0);
   const frameRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const labelId = useId();
-
-  useEffect(() => {
-    const el = frameRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setFrameW(el.clientWidth));
-    ro.observe(el);
-    setFrameW(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
 
   const setFromClientX = useCallback((clientX: number) => {
     const el = frameRef.current;
@@ -76,35 +69,35 @@ export default function CompareSlider({
     setFromClientX(e.clientX);
   };
 
-  const pct = `${(split * 100).toFixed(2)}%`;
+  const revealPct = (split * 100).toFixed(3);
+  const beforeClip = `inset(0 ${((1 - split) * 100).toFixed(3)}% 0 0)`;
+
+  const layerImg =
+    "max-h-full max-w-full object-contain object-center pointer-events-none select-none";
 
   return (
     <div className={className}>
       <div
         ref={frameRef}
-        className="relative aspect-[3/2] w-full max-w-2xl cursor-ew-resize overflow-hidden rounded-md border border-border bg-white select-none touch-none"
+        className="relative aspect-[3/2] w-full max-w-2xl cursor-ew-resize overflow-hidden rounded-md border border-border bg-[#e8e8e8] select-none touch-none"
         onPointerDown={onPointerDown}
         role="img"
         aria-labelledby={labelId}
       >
-        <img
-          src={afterSrc}
-          alt=""
-          draggable={false}
-          className="absolute inset-0 h-full w-full object-contain"
-        />
-        <div className="absolute inset-0 overflow-hidden" style={{ width: pct }}>
-          <img
-            src={beforeSrc}
-            alt=""
-            draggable={false}
-            className="absolute top-0 left-0 h-full object-contain"
-            style={{ width: frameW ? `${frameW}px` : "100%" }}
-          />
+        {/* After (dither): full canvas, image centered */}
+        <div className="absolute inset-0 flex items-center justify-center">
+          <img src={afterSrc} alt="" draggable={false} className={layerImg} />
+        </div>
+        {/* Before (original): same centering; clipPath only changes the wipe */}
+        <div
+          className="absolute inset-0 flex items-center justify-center"
+          style={{ clipPath: beforeClip }}
+        >
+          <img src={beforeSrc} alt="" draggable={false} className={layerImg} />
         </div>
         <div
           className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-accent shadow"
-          style={{ left: pct }}
+          style={{ left: `${revealPct}%` }}
         >
           <div className="absolute top-1/2 left-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-accent bg-canvas text-accent shadow">
             <span className="text-xs font-bold" aria-hidden>
