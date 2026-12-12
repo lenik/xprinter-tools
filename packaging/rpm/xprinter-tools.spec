@@ -17,12 +17,14 @@ Source0:        %{name}-%{srcversion}.tar.xz
 BuildRequires:  meson
 BuildRequires:  ninja-build
 BuildRequires:  python3
+BuildRequires:  python3-pillow
 BuildRequires:  gettext
 BuildRequires:  asciidoctor
 BuildRequires:  pandoc
 BuildRequires:  texinfo
 
 Requires:       python3
+Requires:       python3-pillow
 
 %description
 xprinter-tools is a template repository for small Python command-line utilities.
