@@ -53,16 +53,6 @@ xprinter_exe = custom_target(
     install_dir: bindir,
 )
 
-commons_mod = custom_target(
-    'commons',
-    input: 'src/commons.py',
-    output: 'commons.py',
-    command: ['cp', '@INPUT@', '@OUTPUT@'],
-    build_by_default: true,
-    install: true,
-    install_dir: bindir,
-)
-
 # Library package for imports (installed + copied into builddir for /build/xprinter).
 install_subdir(
     'src/xplib',

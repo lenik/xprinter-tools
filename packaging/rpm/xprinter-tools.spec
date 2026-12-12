@@ -55,7 +55,6 @@ meson install -C build --destdir=%{buildroot}
 
 %files
 %{_bindir}/xprinter
-%{_bindir}/commons.py
 %{_datadir}/bash-completion/completions/xprinter
 %{_mandir}/man1/xprinter.1*
 %{_datadir}/doc/%{name}/
