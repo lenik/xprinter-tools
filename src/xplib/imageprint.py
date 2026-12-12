@@ -13,7 +13,7 @@ from PIL import Image, ImageEnhance, ImageOps
 
 from . import tspl
 
-# Pillow < 9.1 (e.g. Ubuntu 22.04) lacks Image.Resampling / Image.Transpose.
+# Pillow < 9.1 (e.g. Ubuntu 22.04) lacks Image.Resampling / Transpose / Dither.
 _RESAMPLE_LANCZOS = getattr(
     getattr(Image, "Resampling", Image), "LANCZOS", Image.LANCZOS
 )
@@ -22,6 +22,9 @@ _RESAMPLE_BILINEAR = getattr(
 )
 _TRANSPOSE_ROTATE_90 = getattr(
     getattr(Image, "Transpose", Image), "ROTATE_90", Image.ROTATE_90
+)
+_DITHER_FLOYD = getattr(
+    getattr(Image, "Dither", Image), "FLOYDSTEINBERG", Image.FLOYDSTEINBERG
 )
 
 DitherName = Literal[
@@ -931,7 +934,7 @@ def _dither_gray(
         return gray.point(lambda p: 0 if p < threshold else 255, mode="1")
     if method == "floyd":
         # Pillow FS is fine; keep for speed. (Non-serpentine.)
-        return gray.convert("1", dither=Image.Dither.FLOYDSTEINBERG)
+        return gray.convert("1", dither=_DITHER_FLOYD)
     if method == "bluenoise":
         return _bluenoise_gray(gray, threshold=threshold)
     if method == "ostromoukhov":

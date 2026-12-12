@@ -168,6 +168,7 @@ jobs:
 
   mingw:
     needs: matrix
+    if: ${{ needs.matrix.outputs.mingw != '{"include":[]}' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -217,6 +218,7 @@ jobs:
 
   ucrt:
     needs: matrix
+    if: ${{ needs.matrix.outputs.ucrt != '{"include":[]}' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
