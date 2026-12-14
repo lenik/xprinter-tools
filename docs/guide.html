@@ -441,7 +441,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <h1>xprinter-tools User Guide</h1>
 <div class="details">
 <span id="author" class="author">Lenik &lt;xprinter-tools@bodz.net&gt;</span><br>
-<span id="revnumber">version 0.1.0-dirty,</span>
+<span id="revnumber">version 0.2.0-11-g81deee1-dirty,</span>
 <span id="revdate">2026</span>
 </div>
 <div id="toc" class="toc2">
@@ -783,7 +783,7 @@ xprinter print a.html --check</pre>
 </dd>
 <dt class="hdlist1"><strong>--fit</strong></dt>
 <dd>
-<p><code>cover</code> (default) | <code>fill</code> | <code>contain</code> | <code>none</code> | <code>scale-down</code> (alone ⇒ <code>--scale fit</code>). Smaller bitmaps are centered on the label.<br></p>
+<p><code>cover</code> (default) | <code>fill</code> | <code>contain</code> | <code>none</code> (alone ⇒ <code>--scale fit</code>). Smaller bitmaps are centered on the label.<br></p>
 </dd>
 <dt class="hdlist1"><strong>--fit-count C</strong></dt>
 <dd>
@@ -791,7 +791,11 @@ xprinter print a.html --check</pre>
 </dd>
 <dt class="hdlist1"><strong>--scale-up</strong></dt>
 <dd>
-<p>upgrade <code>scale-down</code> → <code>contain</code>.<br></p>
+<p>allow <code>contain</code> / fit-width / fit-height to enlarge.<br></p>
+</dd>
+<dt class="hdlist1"><strong>--image-type</strong></dt>
+<dd>
+<p><code>portrait</code> | <code>animal</code> | <code>food</code> | <code>landscape</code> | <code>product</code> | <code>scan</code> | <code>anime</code> — dither/tone preset; histogram sets waterline.<br></p>
 </dd>
 <dt class="hdlist1"><strong>--brightness</strong> / <strong>--contrast</strong> / <strong>--exposure</strong></dt>
 <dd>
@@ -835,8 +839,8 @@ Images keep native orientation unless <code>-l</code>/<code>-p</code>. Documents
 </div>
 <div id="footer">
 <div id="footer-text">
-Version 0.1.0-dirty<br>
-Last updated 2026-12-12 18:08:08 +0800
+Version 0.2.0-11-g81deee1-dirty<br>
+Last updated 2026-12-12 14:06:00 UTC
 </div>
 </div>
 </body>

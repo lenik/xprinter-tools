@@ -45,7 +45,7 @@ File: xprinter.info,  Node: xprinter-tools User Guide,  Prev: Top,  Up: Top
 ***************************
 
 Lenik <xprinter-tools@bodz.net>
-version 0.1.0-dirty, 2026 Table of Contents
+version 0.2.0-11-g81deee1-dirty, 2026 Table of Contents
    • *note 1.  Introduction: #_introduction.
    • *note 2.  Installation and device access:
      #_installation_and_device_access.
@@ -308,9 +308,8 @@ Supported documents
 
 *-fit*
 
-     ‘cover’ (default) | ‘fill’ | ‘contain’ | ‘none’ | ‘scale-down’
-     (alone ⇒ ‘--scale fit’).  Smaller bitmaps are centered on the
-     label.
+     ‘cover’ (default) | ‘fill’ | ‘contain’ | ‘none’ (alone ⇒ ‘--scale
+     fit’).  Smaller bitmaps are centered on the label.
 
 *-fit-count C*
 
@@ -320,7 +319,12 @@ Supported documents
 
 *-scale-up*
 
-     upgrade ‘scale-down’ → ‘contain’.
+     allow ‘contain’ / fit-width / fit-height to enlarge.
+
+*-image-type*
+
+     ‘portrait’ | ‘animal’ | ‘food’ | ‘landscape’ | ‘product’ | ‘scan’ |
+     ‘anime’ -- dither/tone preset; histogram sets waterline.
 
 *-brightness* / *-contrast* / *-exposure*
 
@@ -352,8 +356,8 @@ File: xprinter.info,  Node: 7 See also,  Prev: 6 Print images and documents,  Up
 
    • Info manual: ‘info xprinter’ when installed
 
-   Version 0.1.0-dirty
-Last updated 2026-12-12 18:08:08 +0800
+   Version 0.2.0-11-g81deee1-dirty
+Last updated 2026-12-12 14:06:00 UTC
 
 
 
@@ -361,38 +365,38 @@ Tag Table:
 Node: Top79
 Node: xprinter-tools User Guide770
 Ref: #xprinter-tools-user-guide906
-Node: 1 Introduction2177
-Ref: #_introduction2337
-Node: 2 Installation and device access2777
-Ref: #_installation_and_device_access2998
-Node: 3 Media geometry3121
-Ref: #_media_geometry3331
-Node: 31 Units3466
-Ref: #_units3589
-Node: 32 Live vs cache3790
-Ref: #_live_vs_cache3957
-Node: 33 Detect fast path4372
-Ref: #_detect_fast_path4575
-Node: 34 Landscape single-column example5015
-Ref: #_landscape_single_column_example5251
-Node: 35 Cutter stop position5432
-Ref: #_cutter_stop_position5618
-Node: 4 Command reference manual → tool5876
-Ref: #_command_reference_manual_tool6109
-Node: 41 Status and query6203
-Ref: #_status_and_query6377
-Node: 42 System setup6799
-Ref: #_system_setup6988
-Node: 43 Peripherals7445
-Ref: #_peripherals7629
-Node: 44 Label content7982
-Ref: #_label_content8146
-Node: 5 Print dry-run8358
-Ref: #_print_dry_run8561
-Node: 6 Print images and documents8649
-Ref: #_print_images_and_documents8853
-Node: 7 See also10418
-Ref: #_see_also10562
+Node: 1 Introduction2189
+Ref: #_introduction2349
+Node: 2 Installation and device access2789
+Ref: #_installation_and_device_access3010
+Node: 3 Media geometry3133
+Ref: #_media_geometry3343
+Node: 31 Units3478
+Ref: #_units3601
+Node: 32 Live vs cache3802
+Ref: #_live_vs_cache3969
+Node: 33 Detect fast path4384
+Ref: #_detect_fast_path4587
+Node: 34 Landscape single-column example5027
+Ref: #_landscape_single_column_example5263
+Node: 35 Cutter stop position5444
+Ref: #_cutter_stop_position5630
+Node: 4 Command reference manual → tool5888
+Ref: #_command_reference_manual_tool6121
+Node: 41 Status and query6215
+Ref: #_status_and_query6389
+Node: 42 System setup6811
+Ref: #_system_setup7000
+Node: 43 Peripherals7457
+Ref: #_peripherals7641
+Node: 44 Label content7994
+Ref: #_label_content8158
+Node: 5 Print dry-run8370
+Ref: #_print_dry_run8573
+Node: 6 Print images and documents8661
+Ref: #_print_images_and_documents8865
+Node: 7 See also10598
+Ref: #_see_also10742
 
 End Tag Table
 
