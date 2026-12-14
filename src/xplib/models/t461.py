@@ -512,7 +512,9 @@ class T461Plugin(ModelPlugin):
         args: argparse.Namespace,
         info: Optional[DeviceInfo],
     ) -> int:
-        from .. import docprint, imageprint
+        import labelutils
+
+        from ..tspl_backend import BACKEND
 
         files = list(getattr(args, "files", None) or getattr(args, "images", None) or [])
         copies = max(1, int(getattr(args, "copies", 1) or 1))
@@ -530,23 +532,23 @@ class T461Plugin(ModelPlugin):
             args.test = True
 
         if getattr(args, "landscape", False):
-            orientation: imageprint.OrientationName = "landscape"
+            orientation: labelutils.OrientationName = "landscape"
         elif getattr(args, "portrait", False):
             orientation = "portrait"
         else:
             orientation = "auto"
 
         try:
-            font_size_pt = imageprint.parse_length_pt(
+            font_size_pt = labelutils.parse_length_pt(
                 getattr(args, "font_size", None),
                 default_unit="pt",
-                default=imageprint.DEFAULT_DOC_BODY_FONT_PT,
+                default=labelutils.DEFAULT_DOC_BODY_FONT_PT,
             )
             assert font_size_pt is not None
-            min_font_pt = imageprint.parse_length_pt(
+            min_font_pt = labelutils.parse_length_pt(
                 getattr(args, "min_font_size", None),
                 default_unit="pt",
-                default=imageprint.DEFAULT_MIN_FONT_PT,
+                default=labelutils.DEFAULT_MIN_FONT_PT,
                 font_pt=font_size_pt,
             )
             assert min_font_pt is not None
@@ -555,7 +557,7 @@ class T461Plugin(ModelPlugin):
                 return 2
             margin_text = getattr(args, "margin", None)
             # % margins resolve against --width when given; else after geo.
-            margins = imageprint.MarginsMm.parse(
+            margins = labelutils.MarginsMm.parse(
                 margin_text,
                 ref_mm=getattr(args, "width", None),
                 font_pt=font_size_pt,
@@ -565,7 +567,7 @@ class T461Plugin(ModelPlugin):
             return 2
 
         try:
-            img_scale, img_fit = imageprint.resolve_scale_fit(
+            img_scale, img_fit = labelutils.resolve_scale_fit(
                 scale=getattr(args, "scale", None),
                 fit=getattr(args, "fit", None),
                 scale_up=bool(getattr(args, "scale_up", False)),
@@ -574,7 +576,7 @@ class T461Plugin(ModelPlugin):
             # Docs: when --scale fit without --fit, use contain (full text on the
             # label). cover crops like a zoomed tile unless --fit cover is set.
             doc_fit_cli = getattr(args, "fit", None)
-            doc_scale, doc_fit = imageprint.resolve_scale_fit(
+            doc_scale, doc_fit = labelutils.resolve_scale_fit(
                 scale=getattr(args, "scale", None),
                 fit=doc_fit_cli,
                 scale_up=bool(getattr(args, "scale_up", False)),
@@ -586,7 +588,7 @@ class T461Plugin(ModelPlugin):
                 and doc_fit == "cover"
             ):
                 doc_fit = "contain"
-            dither, threshold, adjust, image_type = imageprint.resolve_image_render(
+            dither, threshold, adjust, image_type = labelutils.resolve_image_render(
                 image_type=getattr(args, "image_type", None),
                 dither=getattr(args, "dither", None),
                 threshold=getattr(args, "threshold", None),
@@ -604,7 +606,7 @@ class T461Plugin(ModelPlugin):
         media: dict[str, Any] = {}
         cfg2: dict[str, str] = {}
         try:
-            fit_count = imageprint.parse_fit_count(
+            fit_count = labelutils.parse_fit_count(
                 getattr(args, "fit_count", None), default="min"
             )
         except ValueError as e:
@@ -614,16 +616,16 @@ class T461Plugin(ModelPlugin):
         min_fill = (
             float(min_fill_arg)
             if min_fill_arg is not None
-            else imageprint.DEFAULT_MIN_FILL
+            else labelutils.DEFAULT_MIN_FILL
         )
         if not 0.0 < min_fill <= 1.0:
             print("print: --min-fill must be in (0, 1]", file=sys.stderr)
             return 2
-        fonts = docprint.DocFonts(
+        fonts = labelutils.DocFonts(
             family=getattr(args, "font_family", None) or "",
-            sans=getattr(args, "font_sans", None) or docprint.DEFAULT_FONT_SANS,
-            serif=getattr(args, "font_serif", None) or docprint.DEFAULT_FONT_SERIF,
-            mono=getattr(args, "font_mono", None) or docprint.DEFAULT_FONT_MONO,
+            sans=getattr(args, "font_sans", None) or labelutils.DEFAULT_FONT_SANS,
+            serif=getattr(args, "font_serif", None) or labelutils.DEFAULT_FONT_SERIF,
+            mono=getattr(args, "font_mono", None) or labelutils.DEFAULT_FONT_MONO,
             size_pt=font_size_pt,
             line_height=(
                 float(getattr(args, "line_height"))
@@ -632,35 +634,36 @@ class T461Plugin(ModelPlugin):
             ),
         ).clamp()
 
-        def _resolve_margins(geo: tspl.LabelGeometry) -> imageprint.MarginsMm:
+        def _resolve_margins(geo: tspl.LabelGeometry) -> labelutils.MarginsMm:
             """Re-resolve ``%`` margins against the label width (CSS)."""
             if not margin_text or "%" not in str(margin_text):
                 return margins
-            return imageprint.MarginsMm.parse(
+            return labelutils.MarginsMm.parse(
                 margin_text,
                 ref_mm=geo.width_mm,
                 font_pt=fonts.size_pt,
             )
 
         def _preview_jobs(
-            jobs: list[tuple[bytes, imageprint.ImageRenderPlan]],
+            jobs: list[tuple[bytes, labelutils.ImageRenderPlan]],
             *,
             geo: tspl.LabelGeometry,
             post: tspl.PostAction,
         ) -> int:
             print("print --preview (no print)")
             print(f"post: {post}")
-            plans: list[imageprint.ImageRenderPlan] = []
+            plans: list[labelutils.ImageRenderPlan] = []
             for _job, plan in jobs:
                 print("---")
-                for line in imageprint.plan_summary(plan):
+                for line in labelutils.plan_summary(
+                    plan, size_label="label", raster_label="bitmap"
+                ):
                     print(f"  {line}")
                 plans.append(plan)
-            written = imageprint.write_preview_pdfs(
+            written = labelutils.write_preview_pdfs(
                 plans,
                 output=getattr(args, "output", None),
-                dpi=tspl.DPI,
-                mm_to_dots=tspl.mm_to_dots,
+                backend=BACKEND,
                 open_viewer=getattr(args, "output", None) is None,
                 temp_prefix="xprinter-preview-",
             )
@@ -678,27 +681,27 @@ class T461Plugin(ModelPlugin):
         def _render_jobs(
             geo: tspl.LabelGeometry,
             *,
-            orient: imageprint.OrientationName,
-        ) -> list[tuple[bytes, imageprint.ImageRenderPlan]]:
-            images, docs, unknown = docprint.classify_inputs(files)
+            orient: labelutils.OrientationName,
+        ) -> list[tuple[bytes, labelutils.ImageRenderPlan]]:
+            images, docs, unknown = labelutils.classify_inputs(files)
             if unknown:
                 raise ValueError(
                     "unsupported file type(s): " + ", ".join(str(u) for u in unknown)
                 )
-            jobs: list[tuple[bytes, imageprint.ImageRenderPlan]] = []
+            jobs: list[tuple[bytes, labelutils.ImageRenderPlan]] = []
             page_margins = _resolve_margins(geo)
             # Images: auto rotates to match paper (portrait photo → landscape label).
-            # Docs: auto ⇒ portrait layout; rotated onto landscape paper inside docprint.
+            # Docs: auto ⇒ portrait layout; rotated onto landscape paper inside labelutils.
             if images:
                 jobs.extend(
-                    imageprint.render_images(
+                    labelutils.render_images(
                         images,
                         geo,
                         orientation=orient,
                         dither=dither,
                         margins=page_margins,
                         threshold=threshold,
-                        dpi=tspl.DPI,
+                        backend=BACKEND,
                         copies=copies,
                         post=post,
                         scale=img_scale,
@@ -712,7 +715,7 @@ class T461Plugin(ModelPlugin):
                 )
             for doc in docs:
                 jobs.extend(
-                    docprint.render_document_pages(
+                    labelutils.render_document_pages(
                         doc,
                         geo,
                         scale=doc_scale,
@@ -725,7 +728,7 @@ class T461Plugin(ModelPlugin):
                         dither=dither,
                         margins=page_margins,
                         threshold=threshold,
-                        dpi=tspl.DPI,
+                        backend=BACKEND,
                         copies=copies,
                         post=post,
                         adjust=adjust,

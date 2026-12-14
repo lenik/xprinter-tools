@@ -74,6 +74,7 @@ xplib_sources = files(
     'src/xplib/ops.py',
     'src/xplib/plugin.py',
     'src/xplib/tspl.py',
+    'src/xplib/tspl_backend.py',
     'src/xplib/models/__init__.py',
     'src/xplib/models/base.py',
     'src/xplib/models/t461.py',

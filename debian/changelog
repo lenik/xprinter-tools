@@ -1,3 +1,16 @@
+xprinter-tools (0.3.0) unstable; urgency=medium
+
+  * Extract the protocol-agnostic raster pipeline (CSS lengths, tone
+    presets, dither kernels, layout/fit-count, document conversion, PDF
+    previews) into the shared labelutils library; depend on
+    python3-labelutils.
+  * tspl_backend: TsplBackend implements labelutils.RasterBackend (300
+    dpi, cleared-bit-burns BITMAP packing, TSPL job framing);
+    imageprint/docprint remain as TSPL-bound compatibility shims.
+  * debian: Maintainer uses the full packager identity.
+
+ -- Lenik (谢继雷) <lenik@bodz.net>  Mon, 14 Dec 2026 16:55:17 +0800
+
 xprinter-tools (0.2.3) unstable; urgency=medium
 
   * Doc fonts: --font-sans/--font-serif/--font-mono stacks;
