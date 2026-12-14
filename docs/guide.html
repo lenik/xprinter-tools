@@ -441,7 +441,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <h1>xprinter-tools User Guide</h1>
 <div class="details">
 <span id="author" class="author">Lenik &lt;xprinter-tools@bodz.net&gt;</span><br>
-<span id="revnumber">version 0.2.1-dirty,</span>
+<span id="revnumber">version 0.2.2-dirty,</span>
 <span id="revdate">2026</span>
 </div>
 <div id="toc" class="toc2">
@@ -785,9 +785,21 @@ xprinter print a.html --check</pre>
 <dd>
 <p><code>cover</code> (default) | <code>fill</code> | <code>contain</code> | <code>none</code> (alone ⇒ <code>--scale fit</code>). Smaller bitmaps are centered on the label.<br></p>
 </dd>
-<dt class="hdlist1"><strong>--fit-count C</strong></dt>
+<dt class="hdlist1"><strong>--fit-count</strong></dt>
 <dd>
-<p>each job is one full label. <code>fit</code> = ≤C labels; <code>fit-width</code> = scale to C·page_width → C×X labels; <code>fit-height</code> = scale to C·page_height → Y×C labels (default <code>1</code>).<br></p>
+<p><code>min</code> (default) | <code>normal</code> | <code>N</code>. Fewest readable pages (<code>min</code>, fill ≥ <code>--min-fill</code>) or full-bleed (<code>normal</code>). Long docs paginate instead of a hairline on one label.<br></p>
+</dd>
+<dt class="hdlist1"><strong>--min-fill</strong></dt>
+<dd>
+<p>cross-axis fill floor for <code>fit-count=min</code> (default <code>0.62</code>).<br></p>
+</dd>
+<dt class="hdlist1"><strong>--min-font-size</strong></dt>
+<dd>
+<p>scale-down floor in pt (default <code>6</code>) so body text stays readable.<br></p>
+</dd>
+<dt class="hdlist1"><strong>--font-family</strong> / <strong>--font-mono</strong> / <strong>--font-size</strong> / <strong>--font-line-height</strong></dt>
+<dd>
+<p>md/txt fonts (Noto CJK fallbacks by default).<br></p>
 </dd>
 <dt class="hdlist1"><strong>--scale-up</strong></dt>
 <dd>
@@ -812,7 +824,7 @@ xprinter print a.html --check</pre>
 <dt class="hdlist1"><strong>--margin</strong> / <strong>--margins</strong></dt>
 <dd>
 <p>uniform mm, or <code>L,T,R,B</code>.<br>
-Images keep native orientation unless <code>-l</code>/<code>-p</code>. Documents default portrait (rotated onto landscape paper).</p>
+Auto <code>-l</code>/<code>-p</code> matching uses the label long edge; documents default portrait (rotated onto landscape paper).</p>
 </dd>
 </dl>
 </div>
@@ -839,8 +851,8 @@ Images keep native orientation unless <code>-l</code>/<code>-p</code>. Documents
 </div>
 <div id="footer">
 <div id="footer-text">
-Version 0.2.1-dirty<br>
-Last updated 2026-12-12 20:26:16 +0800
+Version 0.2.2-dirty<br>
+Last updated 2026-12-14 14:28:54 +0800
 </div>
 </div>
 </body>
