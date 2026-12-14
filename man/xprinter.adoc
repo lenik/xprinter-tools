@@ -49,6 +49,24 @@ ALLCONFIG length fields on XP-T461E are converted as
 
 USB identity plus TSPL probes and media summary.
 
+*-q, --quiet*::
+  Exit *0* if a model plugin matches an available device, *1* if unavailable.
+  No output (for scripts).
+
+=== list
+
+List USB usblp devices (`/dev/usb/lp*`). Default: one line per device,
+TAB-separated props (`lp_path`, `vid_pid`, `manufacturer`, `product`,
+`serial`, `busnum`, `devnum`, `ieee1284_id`, `cups_uri`). Exit *1* when
+none match.
+
+*-j, --json*::
+  JSON array of device objects. +
+*-l, --jsonl, --ndjson*::
+  One JSON object per record. +
+*-0*::
+  NUL-delimit records (like `find -print0`).
+
 === media
 
 *info*:: Full report. +

@@ -11,7 +11,20 @@ import select
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Any, Iterable, Optional
+
+# Stable column order for `xprinter list` (TSV / JSON keys).
+DEVICE_LIST_FIELDS: tuple[str, ...] = (
+    "lp_path",
+    "vid_pid",
+    "manufacturer",
+    "product",
+    "serial",
+    "busnum",
+    "devnum",
+    "ieee1284_id",
+    "cups_uri",
+)
 
 
 @dataclass(frozen=True)
@@ -36,6 +49,37 @@ class DeviceInfo:
         if self.serial:
             return f"usb://{self.manufacturer}/{self.product}?serial={self.serial}"
         return f"usb://{self.manufacturer}/{self.product}"
+
+    def as_dict(self) -> dict[str, Any]:
+        """Serializable device props for list/status consumers."""
+        return {
+            "lp_path": self.lp_path,
+            "sysfs": self.sysfs,
+            "vid": self.vid,
+            "pid": self.pid,
+            "vid_pid": self.vid_pid,
+            "manufacturer": self.manufacturer,
+            "product": self.product,
+            "serial": self.serial,
+            "ieee1284_id": self.ieee1284_id,
+            "busnum": self.busnum,
+            "devnum": self.devnum,
+            "cups_uri": self.cups_uri,
+        }
+
+    def list_props(self) -> dict[str, Any]:
+        """Subset used by `xprinter list` output formats."""
+        full = self.as_dict()
+        return {k: full[k] for k in DEVICE_LIST_FIELDS}
+
+    def tsv_line(self) -> str:
+        """One TAB-separated record (control chars sanitized)."""
+
+        def _cell(v: Any) -> str:
+            s = str(v)
+            return s.replace("\0", "").replace("\t", " ").replace("\r", " ").replace("\n", " ")
+
+        return "\t".join(_cell(self.as_dict()[k]) for k in DEVICE_LIST_FIELDS)
 
 
 def _read_text(path: Path, default: str = "") -> str:

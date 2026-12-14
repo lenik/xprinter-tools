@@ -1,3 +1,9 @@
+xprinter-tools (0.2.1) unstable; urgency=medium
+
+  * Add status -q availability check and list (TSV / JSON / JSONL / -0)
+
+ -- Lenik (谢继雷) <lenik@bodz.net>  Mon, 14 Dec 2026 12:28:21 +0800
+
 xprinter-tools (0.2.0) unstable; urgency=medium
 
   * Modern dither: bluenoise, ostromoukhov, zhoufang, structure

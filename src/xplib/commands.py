@@ -7,15 +7,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import textwrap
 
 from . import tspl
+from .device import discover_devices
 from .format import format_status_report, print_tree
 from .models.base import GlobalOptions, UnsupportedCommand
 from .plugin import build_status_report, pick_device_and_model
 
 COMMANDS = (
     "status",
+    "list",
     "media",
     "cutter",
     "offset",
@@ -52,7 +55,51 @@ def _post_help_epilog() -> str:
 
 def add_command_parsers(sub: argparse._SubParsersAction) -> None:
     p = sub.add_parser("status", help="USB + model status fields (plugin SPI)")
+    p.add_argument(
+        "-q",
+        "--quiet",
+        action="store_true",
+        help="exit 0 if a model is available, 1 if unavailable (no output)",
+    )
     p.set_defaults(command="status")
+
+    p = sub.add_parser(
+        "list",
+        help="List USB usblp devices",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=textwrap.dedent(
+            """\
+            Default: one line per device, TAB-separated props
+            (lp_path, vid_pid, manufacturer, product, serial, busnum,
+            devnum, ieee1284_id, cups_uri).
+
+            Exit 1 when no matching device is found.
+            """
+        ),
+    )
+    fmt = p.add_mutually_exclusive_group()
+    fmt.add_argument(
+        "-j",
+        "--json",
+        action="store_true",
+        dest="list_json",
+        help="JSON array of device objects",
+    )
+    fmt.add_argument(
+        "-l",
+        "--jsonl",
+        "--ndjson",
+        action="store_true",
+        dest="list_jsonl",
+        help="one JSON object per record (JSONL / NDJSON)",
+    )
+    p.add_argument(
+        "-0",
+        dest="nul_delim",
+        action="store_true",
+        help="NUL-delimit records (like find -print0)",
+    )
+    p.set_defaults(command="list")
 
     p = sub.add_parser(
         "media",
@@ -337,6 +384,13 @@ def _resolve(g: GlobalOptions) -> tuple:
 
 
 def run_status(g: GlobalOptions, args: argparse.Namespace) -> int:
+    if getattr(args, "quiet", False):
+        try:
+            _resolve(g)
+        except LookupError:
+            return 1
+        return 0
+
     info, plugin = _resolve(g)
     report = build_status_report(g, info, plugin)
     data = report.as_dict()
@@ -345,6 +399,48 @@ def run_status(g: GlobalOptions, args: argparse.Namespace) -> int:
     else:
         format_status_report(data)
     return 0
+
+
+def _emit_records(records: list[str], *, nul: bool) -> None:
+    if nul:
+        for rec in records:
+            sys.stdout.write(rec)
+            sys.stdout.write("\0")
+    else:
+        for rec in records:
+            print(rec)
+
+
+def run_list(g: GlobalOptions, args: argparse.Namespace) -> int:
+    devices = discover_devices(vid=g.vid, pid=g.pid)
+    if g.device:
+        devices = [d for d in devices if d.lp_path == g.device]
+
+    want_json = bool(getattr(args, "list_json", False) or g.json)
+    want_jsonl = bool(getattr(args, "list_jsonl", False))
+    nul = bool(getattr(args, "nul_delim", False))
+
+    if want_json and want_jsonl:
+        # mutually exclusive in argparse; belt-and-suspenders
+        want_jsonl = False
+
+    props = [d.list_props() for d in devices]
+    if want_json:
+        text = json.dumps(props, indent=2, ensure_ascii=False)
+        if nul:
+            sys.stdout.write(text)
+            sys.stdout.write("\0")
+        else:
+            print(text)
+    elif want_jsonl:
+        _emit_records(
+            [json.dumps(p, ensure_ascii=False, separators=(",", ":")) for p in props],
+            nul=nul,
+        )
+    else:
+        _emit_records([d.tsv_line() for d in devices], nul=nul)
+
+    return 0 if devices else 1
 
 
 def run_media(g: GlobalOptions, args: argparse.Namespace) -> int:
@@ -401,6 +497,7 @@ def dispatch(g: GlobalOptions, args: argparse.Namespace) -> int:
     cmd = getattr(args, "command", None)
     handlers = {
         "status": run_status,
+        "list": run_list,
         "media": run_media,
         "cutter": run_cutter,
         "offset": run_offset,

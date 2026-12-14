@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import io
+import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
@@ -92,6 +93,80 @@ class CliDispatchTests(unittest.TestCase):
             info, plugin = pick_device_and_model(g)
         self.assertEqual(plugin.name, "t461")
         self.assertEqual(info.product, "XP-T461E")
+
+    def test_status_quiet_available(self) -> None:
+        out = io.StringIO()
+        err = io.StringIO()
+        with mock.patch(
+            "xplib.plugin.discover_devices", return_value=[_fake_t461_device()]
+        ):
+            with redirect_stdout(out), redirect_stderr(err):
+                rc = main(["status", "-q"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.getvalue(), "")
+        self.assertEqual(err.getvalue(), "")
+
+    def test_status_quiet_unavailable(self) -> None:
+        out = io.StringIO()
+        err = io.StringIO()
+        with mock.patch("xplib.plugin.discover_devices", return_value=[]):
+            with redirect_stdout(out), redirect_stderr(err):
+                rc = main(["status", "-q"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertEqual(err.getvalue(), "")
+
+    def test_list_tsv(self) -> None:
+        out = io.StringIO()
+        with mock.patch(
+            "xplib.commands.discover_devices", return_value=[_fake_t461_device()]
+        ):
+            with redirect_stdout(out):
+                rc = main(["list"])
+        self.assertEqual(rc, 0)
+        line = out.getvalue().rstrip("\n")
+        cols = line.split("\t")
+        self.assertEqual(cols[0], "/dev/usb/lp0")
+        self.assertEqual(cols[1], "2d37:1c45")
+        self.assertEqual(cols[2], "Xprinter")
+        self.assertEqual(cols[3], "XP-T461E")
+        self.assertEqual(cols[4], "TEST")
+
+    def test_list_json(self) -> None:
+        out = io.StringIO()
+        with mock.patch(
+            "xplib.commands.discover_devices", return_value=[_fake_t461_device()]
+        ):
+            with redirect_stdout(out):
+                rc = main(["list", "-j"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out.getvalue())
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]["lp_path"], "/dev/usb/lp0")
+        self.assertEqual(data[0]["vid_pid"], "2d37:1c45")
+
+    def test_list_jsonl_and_nul(self) -> None:
+        out = io.StringIO()
+        with mock.patch(
+            "xplib.commands.discover_devices",
+            return_value=[_fake_t461_device(), _fake_t461_device()],
+        ):
+            with redirect_stdout(out):
+                rc = main(["list", "--jsonl", "-0"])
+        self.assertEqual(rc, 0)
+        parts = out.getvalue().split("\0")
+        self.assertEqual(parts[-1], "")
+        objs = [json.loads(p) for p in parts[:-1]]
+        self.assertEqual(len(objs), 2)
+        self.assertEqual(objs[0]["product"], "XP-T461E")
+
+    def test_list_unavailable(self) -> None:
+        out = io.StringIO()
+        with mock.patch("xplib.commands.discover_devices", return_value=[]):
+            with redirect_stdout(out):
+                rc = main(["list", "-j"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(out.getvalue().strip(), "[]")
 
     def test_positional_model_rejected(self) -> None:
         err = io.StringIO()

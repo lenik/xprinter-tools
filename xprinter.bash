@@ -5,10 +5,12 @@ _xprinter() {
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
-    cmds="status media cutter offset feed config device print raw query"
+    cmds="status list media cutter offset feed config device print raw query"
 
     case "${prev}" in
         --model|-m) COMPREPLY=( $(compgen -W "t461" -- "${cur}") ); return 0 ;;
+        status) COMPREPLY=( $(compgen -W "-q --quiet" -- "${cur}") ); return 0 ;;
+        list) COMPREPLY=( $(compgen -W "-j --json -l --jsonl --ndjson -0" -- "${cur}") ); return 0 ;;
         media) COMPREPLY=( $(compgen -W "info geom width height detect apply" -- "${cur}") ); return 0 ;;
         cutter) COMPREPLY=( $(compgen -W "off on tear peel none cut batch cutter_off" -- "${cur}") ); return 0 ;;
         feed) COMPREPLY=( $(compgen -W "forward back form home" -- "${cur}") ); return 0 ;;
@@ -18,7 +20,7 @@ _xprinter() {
         print) COMPREPLY=( $(compgen -W "--test --check --ruler --width --height --gap --offset --post --copies -n --landscape -l --portrait -p --dither --margin --margins --threshold --scale --fit --in-pages --scale-up" -- "${cur}") ); return 0 ;;
     esac
     if [[ ${cur} == -* ]]; then
-        COMPREPLY=( $(compgen -W "--model -m --device -d --vid --pid --json --docker --docker-auto --help --version --test --check --ruler --width --height --gap --gap-offset --offset --post --copies -n --landscape -l --portrait -p --dither --margin --margins --threshold --scale --fit --in-pages --scale-up -v -h" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "--model -m --device -d --vid --pid --json --docker --docker-auto --help --version --test --check --ruler --width --height --gap --gap-offset --offset --post --copies -n --landscape -l --portrait -p --dither --margin --margins --threshold --scale --fit --in-pages --scale-up -q --quiet -j --jsonl --ndjson -0 -v -h" -- "${cur}") )
         return 0
     fi
     COMPREPLY=( $(compgen -W "${cmds}" -- "${cur}") )

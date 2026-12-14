@@ -4,7 +4,7 @@
 xprinter [global options] <command> [options] args...
 ```
 
-- Commands: `status`, `media`, `cutter`, `print`
+- Commands: `status`, `list`, `media`, `cutter`, `print`, …
 - Model via **`--model` / `-m`**, or **USB auto-detect** when omitted
 - Models are **plugins** (`@register`) that contribute status fields and command implementations
 
@@ -12,6 +12,9 @@ xprinter [global options] <command> [options] args...
 
 ```bash
 xprinter status                 # auto-detect XP-T461E → t461 plugin
+xprinter status -q              # exit 0/1: model available?
+xprinter list                   # TAB-separated USB devices
+xprinter list -j                # JSON array
 xprinter media -h
 xprinter media width            # print-head max 104mm (datasheet), not sensed roll
 xprinter cutter off

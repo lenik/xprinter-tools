@@ -11,6 +11,8 @@ xprinter [全局选项] <命令> ...
 
 ```bash
 xprinter status
+xprinter status -q              # 有可用型号则退出码 0，否则 1
+xprinter list                   # 列出 USB 设备（TAB 分隔）
 xprinter media -h
 xprinter media width
 xprinter print --test --width 104
