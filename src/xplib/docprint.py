@@ -9,12 +9,46 @@ import html
 import shutil
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional, Sequence, Union
 
 from PIL import Image
 
 from . import imageprint, tspl
+
+# Latin + CJK fallbacks so md/txt without embedded fonts still render i18n.
+DEFAULT_FONT_FAMILY = (
+    "DejaVu Sans, "
+    '"Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK JP", '
+    '"Noto Sans CJK KR", "Noto Sans CJK HK", '
+    "WenQuanYi Micro Hei, sans-serif"
+)
+DEFAULT_FONT_MONO = (
+    "DejaVu Sans Mono, Noto Sans Mono, "
+    '"Noto Sans Mono CJK SC", "Noto Sans Mono CJK TC", '
+    '"Noto Sans Mono CJK JP", "Noto Sans Mono CJK KR", monospace'
+)
+
+
+@dataclass
+class DocFonts:
+    """CSS fonts for docs that do not carry their own typeface settings."""
+
+    family: str = DEFAULT_FONT_FAMILY
+    mono: str = DEFAULT_FONT_MONO
+    size_pt: float = imageprint.DEFAULT_DOC_BODY_FONT_PT
+    mono_size_pt: float = 9.0
+    line_height: float = 1.35
+
+    def clamp(self) -> "DocFonts":
+        return DocFonts(
+            family=(self.family or DEFAULT_FONT_FAMILY).strip() or DEFAULT_FONT_FAMILY,
+            mono=(self.mono or DEFAULT_FONT_MONO).strip() or DEFAULT_FONT_MONO,
+            size_pt=max(1.0, float(self.size_pt)),
+            mono_size_pt=max(1.0, float(self.mono_size_pt)),
+            line_height=max(1.0, float(self.line_height)),
+        )
 
 IMAGE_EXTS = {
     ".png",
@@ -83,8 +117,15 @@ def _html_wrap(
     page_w_mm: Optional[float] = None,
     page_h_mm: Optional[float] = None,
     margin_mm: float = 0.0,
+    fonts: Optional[DocFonts] = None,
 ) -> str:
     """Wrap HTML; optional @page size (label face, or one tall roll page)."""
+    fnt = (fonts or DocFonts()).clamp()
+    body_pt = fnt.size_pt
+    # Heading scale relative to body (same ratios as the old 11/16/13/12 stack).
+    h1_pt = body_pt * (16.0 / 11.0)
+    h2_pt = body_pt * (13.0 / 11.0)
+    h3_pt = body_pt * (12.0 / 11.0)
     if page_w_mm and page_h_mm and page_w_mm > 0 and page_h_mm > 0:
         page_css = (
             f"@page{{size:{page_w_mm:g}mm {page_h_mm:g}mm;margin:{margin_mm:g}mm;}}"
@@ -121,11 +162,12 @@ def _html_wrap(
         "<style>"
         f"{page_css}"
         "html,body{margin:0;padding:0;}"
-        "body{font-family:DejaVu Sans,sans-serif;font-size:11pt;"
-        "line-height:1.35;color:#000;}"
-        "pre,code{font-family:DejaVu Sans Mono,monospace;font-size:9pt;}"
+        f"body{{font-family:{fnt.family};font-size:{body_pt:g}pt;"
+        f"line-height:{fnt.line_height:g};color:#000;}}"
+        f"pre,code{{font-family:{fnt.mono};font-size:{fnt.mono_size_pt:g}pt;}}"
         "img{max-width:100%;}"
-        "h1{font-size:16pt;}h2{font-size:13pt;}h3{font-size:12pt;}"
+        f"h1{{font-size:{h1_pt:g}pt;}}h2{{font-size:{h2_pt:g}pt;}}"
+        f"h3{{font-size:{h3_pt:g}pt;}}"
         "table{border-collapse:collapse;}"
         "td,th{border:1px solid #333;padding:2px 4px;}"
         "ul,ol{margin:0.25em 0;padding-left:1.3em;}"
@@ -135,7 +177,6 @@ def _html_wrap(
         f"{body}</body></html>"
     )
 
-
 def _txt_to_html(
     text: str,
     title: str,
@@ -143,6 +184,7 @@ def _txt_to_html(
     page_w_mm: Optional[float] = None,
     page_h_mm: Optional[float] = None,
     margin_mm: float = 0.0,
+    fonts: Optional[DocFonts] = None,
 ) -> str:
     esc = html.escape(text)
     return _html_wrap(
@@ -151,6 +193,7 @@ def _txt_to_html(
         page_w_mm=page_w_mm,
         page_h_mm=page_h_mm,
         margin_mm=margin_mm,
+        fonts=fonts,
     )
 
 
@@ -161,6 +204,7 @@ def _md_to_html(
     page_w_mm: Optional[float] = None,
     page_h_mm: Optional[float] = None,
     margin_mm: float = 0.0,
+    fonts: Optional[DocFonts] = None,
 ) -> str:
     try:
         import markdown
@@ -200,6 +244,7 @@ def _md_to_html(
         page_w_mm=page_w_mm,
         page_h_mm=page_h_mm,
         margin_mm=margin_mm,
+        fonts=fonts,
     )
 
 
@@ -225,7 +270,7 @@ def _read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace")
 
 
-def _docx_to_html(path: Path) -> str:
+def _docx_to_html(path: Path, *, fonts: Optional[DocFonts] = None) -> str:
     from docx import Document
 
     doc = Document(str(path))
@@ -252,7 +297,7 @@ def _docx_to_html(path: Path) -> str:
                 parts.append(f"<td>{html.escape(cell.text)}</td>")
             parts.append("</tr>")
         parts.append("</table>")
-    return _html_wrap("\n".join(parts), title=path.name)
+    return _html_wrap("\n".join(parts), title=path.name, fonts=fonts)
 
 
 def html_to_pdf(html_text: str, pdf_path: Path, *, base_url: Optional[str] = None) -> None:
@@ -294,16 +339,25 @@ def document_to_pdf(
     page_w_mm: Optional[float] = None,
     page_h_mm: Optional[float] = None,
     margin_mm: float = 0.0,
+    fonts: Optional[DocFonts] = None,
 ) -> Path:
-    """Convert any supported document to a PDF path inside work/."""
+    """Convert any supported document to a PDF path inside work/.
+
+    *fonts* apply to md/txt/html-fragments/docx HTML we generate. Full HTML
+    documents that already set fonts, and native PDF/Office paths, are left
+    alone (caller can still scale with ``--min-font-size``).
+    """
     path = path.resolve()
     suf = path.suffix.lower()
     work.mkdir(parents=True, exist_ok=True)
+    fonts = fonts or DocFonts()
 
     if suf == ".pdf":
         return path
 
     if suf in OFFICE_EXTS:
+        # Prefer LibreOffice for complex .docx; simple .docx can use our HTML
+        # path when we want --font-* control — keep soffice for fidelity.
         return office_to_pdf(path, work)
 
     if suf in {".htm", ".html", ".xhtml"}:
@@ -315,6 +369,7 @@ def document_to_pdf(
                 page_w_mm=page_w_mm,
                 page_h_mm=page_h_mm,
                 margin_mm=margin_mm,
+                fonts=fonts,
             )
         elif page_w_mm and page_h_mm:
             inject = (
@@ -339,6 +394,7 @@ def document_to_pdf(
             page_w_mm=page_w_mm,
             page_h_mm=page_h_mm,
             margin_mm=margin_mm,
+            fonts=fonts,
         )
         pdf = work / f"{path.stem}.pdf"
         html_to_pdf(html_text, pdf, base_url=str(path.parent))
@@ -351,6 +407,7 @@ def document_to_pdf(
             page_w_mm=page_w_mm,
             page_h_mm=page_h_mm,
             margin_mm=margin_mm,
+            fonts=fonts,
         )
         pdf = work / f"{path.stem}.pdf"
         html_to_pdf(html_text, pdf)
@@ -478,7 +535,10 @@ def render_document_pages(
     scale: imageprint.ScaleName = "none",
     fit: imageprint.FitMode = "cover",
     scale_up: bool = False,
-    fit_count: Optional[int] = None,
+    fit_count: Optional[imageprint.FitCountArg] = None,
+    min_fill: float = imageprint.DEFAULT_MIN_FILL,
+    min_font_pt: float = imageprint.DEFAULT_MIN_FONT_PT,
+    fonts: Optional[DocFonts] = None,
     orientation: imageprint.OrientationName = "auto",
     dither: imageprint.DitherName = "floyd",
     margins: Optional[imageprint.MarginsMm] = None,
@@ -494,21 +554,29 @@ def render_document_pages(
     Each output job is one physical label the user can assemble (a \"tile\").
     We never draw a multi-cell grid *inside* a single label.
 
-    ``--scale fit`` + object-fit (``--fit cover|contain|…``):
-      render the whole document on **one** PDF page (tall roll), then
-      object-fit onto the label. Default ``fit_count=1`` ⇒ one label; never
-      a multi-cell grid inside a single label.
+    Orientation (auto / ``-l`` / ``-p``) matches content to the label so the
+    long edge of the stock is used. ``--fit-count min`` (default) then picks
+    the fewest pages whose cross-axis fill stays ≥ ``--min-fill`` — long docs
+    paginate instead of becoming an unreadable hairline on one label.
+    ``--min-font-size`` floors scale-down so body text stays readable.
 
-    ``--scale fit-width|fit-height`` + ``--fit-count C``:
-      same single-sheet render, then scale to C·page_width / C·page_height
-      and slice into separate label-sized jobs (C×X or Y×C labels).
+    ``--scale fit`` + object-fit:
+      one tall PDF sheet, rotate to paper, pack into ≤C labels.
+
+    ``--scale fit-width|fit-height`` + ``--fit-count``:
+      same sheet, then scale to C·page_width / C·page_height and slice.
     """
     path = Path(path)
     margins = margins or imageprint.MarginsMm()
+    fonts = (fonts or DocFonts()).clamp()
     scale_n, fit_n = imageprint.resolve_scale_fit(
         scale=scale, fit=fit, scale_up=scale_up, default_scale="none"
     )
     allow_upscale = scale_up
+    fc_mode = imageprint.parse_fit_count(fit_count, default="min")
+    min_scale = imageprint.min_scale_for_font(
+        min_font_pt, base_font_pt=fonts.size_pt
+    )
 
     paper_orient = imageprint.default_orientation(geo.width_mm, geo.height_mm)
     content_orient: imageprint.OrientationName = (
@@ -539,6 +607,7 @@ def render_document_pages(
             page_w_mm=pdf_w,
             page_h_mm=pdf_h,
             margin_mm=0.0,
+            fonts=fonts,
         )
         src_pages = pdf_to_images(
             pdf, dpi=render_dpi, crop_ink=(scale_n != "none")
@@ -551,11 +620,17 @@ def render_document_pages(
             out.append(rp)
         return out
 
+    def _content_strip() -> Image.Image:
+        if len(src_pages) == 1:
+            strip = src_pages[0]
+        else:
+            strip = stitch_vertical(src_pages)
+        return imageprint.trim_whitespace(strip)
+
     jobs: list[tuple[bytes, imageprint.ImageRenderPlan]] = []
 
     # --- fit-width / fit-height: multi-label tiles (separate jobs) ---
     if scale_n in ("fit-width", "fit-height"):
-        c = max(1, int(fit_count or 1))
         label_w = tspl.mm_to_dots(geo.width_mm, dpi)
         label_h = tspl.mm_to_dots(geo.height_mm, dpi)
         ml = tspl.mm_to_dots(margins.left, dpi)
@@ -566,6 +641,16 @@ def render_document_pages(
         box_h = max(1, label_h - mt - mb)
         paper_pages = _to_paper(src_pages)
         stitched = imageprint.trim_whitespace(stitch_vertical(paper_pages))
+        c = imageprint.resolve_fit_count(
+            stitched.size[0],
+            stitched.size[1],
+            box_w,
+            box_h,
+            mode=fc_mode,
+            min_fill=min_fill,
+            scale_up=allow_upscale,
+            min_scale=min_scale,
+        )
         tiles, factor, _grid = imageprint.layout_for_fit_count(
             stitched,
             box_w,
@@ -573,6 +658,7 @@ def render_document_pages(
             scale=scale_n,
             fit_count=c,
             allow_upscale=allow_upscale,
+            min_scale=min_scale,
         )
         page_count = len(tiles)
         for i, tile in enumerate(tiles, start=1):
@@ -600,17 +686,37 @@ def render_document_pages(
             jobs.append((job, plan))
         return jobs
 
-    # --- scale fit: object-fit onto label(s); tiles = separate labels ---
+    # --- scale fit: rotate to paper, pack into ≤C readable labels ---
     if scale_n == "fit":
-        c = max(1, int(fit_count or 1))
-        if c == 1:
-            # One label: one sheet of content → object-fit (never a grid inside).
-            if len(src_pages) == 1:
-                content = src_pages[0]
-            else:
-                # Imported multi-page PDF: stitch in reading order, then rotate once.
-                content = stitch_vertical(src_pages)
-            content, _ = imageprint.maybe_rotate_for_orientation(content, paper_orient)
+        label_w = tspl.mm_to_dots(geo.width_mm, dpi)
+        label_h = tspl.mm_to_dots(geo.height_mm, dpi)
+        ml = tspl.mm_to_dots(margins.left, dpi)
+        mt = tspl.mm_to_dots(margins.top, dpi)
+        mr = tspl.mm_to_dots(margins.right, dpi)
+        mb = tspl.mm_to_dots(margins.bottom, dpi)
+        box_w = max(1, label_w - ml - mr)
+        box_h = max(1, label_h - mt - mb)
+
+        # Count pages in *content* orientation (e.g. 63×100 for portrait-on-
+        # landscape), then rotate so the strip uses the label's long edge.
+        content = _content_strip()
+        page_w_dots = max(1, tspl.mm_to_dots(page_w, dpi) - ml - mr)
+        page_h_dots = max(1, tspl.mm_to_dots(page_h, dpi) - mt - mb)
+        c = imageprint.resolve_fit_count(
+            content.size[0],
+            content.size[1],
+            page_w_dots,
+            page_h_dots,
+            mode=fc_mode,
+            min_fill=min_fill,
+            scale_up=allow_upscale,
+            min_scale=min_scale,
+        )
+
+        if c == 1 and not isinstance(fc_mode, int):
+            content, _ = imageprint.maybe_rotate_for_orientation(
+                content, paper_orient
+            )
             content = imageprint.trim_whitespace(content)
             job, plan = _job_from_raster(
                 content,
@@ -633,21 +739,7 @@ def render_document_pages(
             jobs.append((job, plan))
             return jobs
 
-        # C > 1: pack into ≤C separate labels (vertical strip → slice).
-        label_w = tspl.mm_to_dots(geo.width_mm, dpi)
-        label_h = tspl.mm_to_dots(geo.height_mm, dpi)
-        ml = tspl.mm_to_dots(margins.left, dpi)
-        mt = tspl.mm_to_dots(margins.top, dpi)
-        mr = tspl.mm_to_dots(margins.right, dpi)
-        mb = tspl.mm_to_dots(margins.bottom, dpi)
-        box_w = max(1, label_w - ml - mr)
-        box_h = max(1, label_h - mt - mb)
-        # Tall single sheet when we control HTML; else stitch pages.
-        if len(src_pages) == 1:
-            strip = src_pages[0]
-        else:
-            strip = stitch_vertical(src_pages)
-        strip, _ = imageprint.maybe_rotate_for_orientation(strip, paper_orient)
+        strip, _ = imageprint.maybe_rotate_for_orientation(content, paper_orient)
         stitched = imageprint.trim_whitespace(strip)
         tiles, factor, _grid = imageprint.layout_for_fit_count(
             stitched,
@@ -656,8 +748,8 @@ def render_document_pages(
             scale="fit",
             fit_count=c,
             allow_upscale=allow_upscale,
+            min_scale=min_scale,
         )
-        # layout pads white into full tiles — re-fit each slice's ink onto the label.
         page_count = len(tiles)
         for i, tile in enumerate(tiles, start=1):
             ink = imageprint.trim_whitespace(tile)

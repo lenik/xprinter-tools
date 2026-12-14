@@ -202,17 +202,26 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
             --fit fill|cover|contain|none
                  object-fit on one label (alone ⇒ --scale fit;
                  default: cover for images, contain for documents)
-            --fit-count C   (each output job = one full label / \"tile\" you assemble)
-                 fit         → pack into ≤C labels (default 1); object-fit fills each
-                 fit-width   → scale to C·page_width → C×X separate labels
-                 fit-height  → scale to C·page_height → Y×C separate labels
+            --fit-count min|normal|N   (each job = one full label / \"tile\")
+                 min (default) → fewest pages with cross-axis fill ≥ --min-fill
+                 normal        → full-bleed pagination (more pages, less waste)
+                 N             → hard max / tile budget
+                 fit           → pack along dominant axis after orientation match
+                 fit-width     → scale to C·page_width → C×X labels
+                 fit-height    → scale to C·page_height → Y×C labels
+            --min-fill R       min cross-axis fill for fit-count=min (default 0.62)
+            --min-font-size PT floor for scale-down (default 6); body CSS size
+                               after scale must stay ≥ this
+            --font-family / --font-mono / --font-size / --font-line-height
+                 typeface for md/txt/html-fragments (i18n CJK fallbacks by default)
             --scale-up         allow contain / fit-width / fit-height to enlarge
             Tone (images + docs): --brightness/--contrast/--exposure/--channel
             --image-type portrait|animal|food|landscape|product|scan|anime
                  picks dither+tone preset; histogram sets binarization waterline;
                  explicit --dither / tone / --threshold override the preset.
             contain/none center the BITMAP on the label when smaller.
-            Images: auto rotates to paper; -l/-p force orientation.
+            Auto -l/-p matching (and forced -l/-p) uses the label's long edge
+            so long documents stay readable instead of a hairline on one page.
             Documents default portrait (rotated onto landscape paper).
             """
         ),
@@ -266,12 +275,56 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
     )
     p.add_argument(
         "--fit-count",
-        type=int,
-        default=None,
+        default="min",
         metavar="C",
         dest="fit_count",
-        help="fit: max pages; fit-width: scale to C cols (tiles=C×X); "
-        "fit-height: scale to C rows (tiles=Y×C)",
+        help="min (default) | normal | N — page budget after orientation match",
+    )
+    p.add_argument(
+        "--min-fill",
+        type=float,
+        default=None,
+        metavar="R",
+        dest="min_fill",
+        help="Min cross-axis fill for --fit-count min (default 0.62)",
+    )
+    p.add_argument(
+        "--min-font-size",
+        type=float,
+        default=None,
+        metavar="PT",
+        dest="min_font_size",
+        help="Min effective body font after scale-down (default 6pt)",
+    )
+    p.add_argument(
+        "--font-family",
+        default=None,
+        metavar="CSS",
+        dest="font_family",
+        help="CSS font-family for md/txt (default: DejaVu + Noto CJK stack)",
+    )
+    p.add_argument(
+        "--font-mono",
+        default=None,
+        metavar="CSS",
+        dest="font_mono",
+        help="CSS font-family for code/pre",
+    )
+    p.add_argument(
+        "--font-size",
+        type=float,
+        default=None,
+        metavar="PT",
+        dest="font_size",
+        help="Body font-size in pt for md/txt (default 11)",
+    )
+    p.add_argument(
+        "--font-line-height",
+        type=float,
+        default=None,
+        metavar="N",
+        dest="font_line_height",
+        help="CSS line-height for md/txt (default 1.35)",
     )
     p.add_argument(
         "--scale-up",

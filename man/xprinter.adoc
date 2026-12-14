@@ -107,14 +107,17 @@ Documents:: `.txt` `.md` `.html` `.pdf` `.doc`/`.docx` `.odt` `.rtf` … +
 *-l, --landscape* / *-p, --portrait*:: content orientation (default from paper aspect). +
 *--scale* _none|fit|fit-width|fit-height_:: scaling (images default *fit*, docs *none*). +
 *--fit* _fill|cover|contain|none_:: object-fit on one label (alone ⇒ `--scale fit`; default *cover*). Smaller bitmaps are *centered*. +
-*--fit-count* _C_:: each output is one full label (a tile you assemble). *fit*: ≤C labels; *fit-width*: scale to C·page_width → *C×X* labels; *fit-height*: scale to C·page_height → *Y×C* labels (default *1*). +
+*--fit-count* _min|normal|N_:: page budget after orientation match (default *min*). *min*: fewest pages with cross-axis fill ≥ *--min-fill*; *normal*: full-bleed pagination; *N*: hard max. Long documents paginate instead of becoming a hairline on one label. *fit-width* / *fit-height*: tile grid budget. +
+*--min-fill* _R_:: minimum cross-axis fill for *--fit-count min* (default *0.62*). +
+*--min-font-size* _PT_:: floor for scale-down so body text stays ≥ this many points (default *6*). +
+*--font-family* / *--font-mono* / *--font-size* / *--font-line-height*:: typeface for md/txt/html fragments (defaults include Noto CJK fallbacks). +
 *--scale-up*:: allow `contain` / fit-width / fit-height to enlarge. +
 *--image-type* _portrait|animal|food|landscape|product|scan|anime_:: dither/tone preset; histogram sets the binarization waterline. +
 *--dither* _none|threshold|floyd|ordered_:: raster dither. +
 *--brightness* / *--contrast* / *--exposure* _-1..1_:: tone (images and documents). +
 *--channel* _r|g|b|c|m|y|k|h|s|v_:: grayscale source channel (default *v*). +
 *--margin* _MM_ / *--margins* _L,T,R,B_:: margins in mm. +
-Images keep native orientation unless *-l*/*-p*; documents default *portrait* (rotated onto landscape paper). +
+Auto *-l*/*-p* matching uses the label's long edge; documents default *portrait* (rotated onto landscape paper). +
 *--check*:: show plan/text; do not print. +
 Geometry: CLI > live trusted > cache.
 

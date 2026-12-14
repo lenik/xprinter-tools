@@ -58,14 +58,25 @@ def gen_image_presets() -> dict:
 def expected_layout(sw, sh, box_w, box_h, *, scale, fit_count, allow_upscale):
     c = max(1, int(fit_count))
     if scale == "fit":
-        target_h = box_h * c
-        factor = min(box_w / sw, target_h / sh)
+        tall = sh * box_w >= sw * box_h
+        if tall:
+            target_h = box_h * c
+            factor = min(box_w / sw, target_h / sh)
+            if not allow_upscale:
+                factor = min(factor, 1.0)
+            dw = max(1, int(round(sw * factor)))
+            dh = max(1, int(round(sh * factor)))
+            rows = min(c, max(1, math.ceil(dh / box_h)))
+            return 1, rows, factor, dw, dh
+        target_w = box_w * c
+        factor = min(target_w / sw, box_h / sh)
         if not allow_upscale:
             factor = min(factor, 1.0)
         dw = max(1, int(round(sw * factor)))
         dh = max(1, int(round(sh * factor)))
-        rows = min(c, max(1, math.ceil(dh / box_h)))
-        return 1, rows, factor, dw, dh
+        cols = min(c, max(1, math.ceil(dw / box_w)))
+        rows = max(1, math.ceil(dh / box_h))
+        return cols, rows, factor, dw, dh
     if scale == "fit-width":
         target_w = c * box_w
         factor = target_w / sw

@@ -183,14 +183,17 @@ Supported documents:: `.txt` `.md` `.htm`/`.html` `.pdf` `.doc`/`.docx` `.odt` `
 *-l/--landscape*, *-p/--portrait*:: force orientation (default from paper). +
 *--scale*:: `none` (doc default) | `fit` | `fit-width` | `fit-height` (images default `fit`). +
 *--fit*:: `cover` (default) | `fill` | `contain` | `none` (alone ⇒ `--scale fit`). Smaller bitmaps are centered on the label. +
-*--fit-count C*:: each job is one full label. `fit` = ≤C labels; `fit-width` = scale to C·page_width → C×X labels; `fit-height` = scale to C·page_height → Y×C labels (default `1`). +
+*--fit-count*:: `min` (default) | `normal` | `N`. Fewest readable pages (`min`, fill ≥ `--min-fill`) or full-bleed (`normal`). Long docs paginate instead of a hairline on one label. +
+*--min-fill*:: cross-axis fill floor for `fit-count=min` (default `0.62`). +
+*--min-font-size*:: scale-down floor in pt (default `6`) so body text stays readable. +
+*--font-family* / *--font-mono* / *--font-size* / *--font-line-height*:: md/txt fonts (Noto CJK fallbacks by default). +
 *--scale-up*:: allow `contain` / fit-width / fit-height to enlarge. +
 *--image-type*:: `portrait` | `animal` | `food` | `landscape` | `product` | `scan` | `anime` — dither/tone preset; histogram sets waterline. +
 *--brightness* / *--contrast* / *--exposure*:: tone `-1..1` (images and documents). +
 *--channel*:: `r|g|b|c|m|y|k|h|s|v` (default `v`). +
 *--dither*:: `none` | `threshold` | `floyd` | `ordered`. +
 *--margin* / *--margins*:: uniform mm, or `L,T,R,B`. +
-Images keep native orientation unless `-l`/`-p`. Documents default portrait (rotated onto landscape paper).
+Auto `-l`/`-p` matching uses the label long edge; documents default portrait (rotated onto landscape paper).
 
 == See also
 

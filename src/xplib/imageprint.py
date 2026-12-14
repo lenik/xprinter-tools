@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Optional, Sequence, Union
@@ -12,6 +13,30 @@ from typing import Literal, Optional, Sequence, Union
 from PIL import Image, ImageEnhance, ImageOps
 
 from . import tspl
+
+# Auto --fit-count: content fill on the paper cross-axis must be ≥ this
+# (unless --scale-up is off and native size cannot reach it).
+DEFAULT_MIN_FILL = 0.62
+# Document CSS body size (see docprint._html_wrap); scale-down must keep
+# effective body text ≥ DEFAULT_MIN_FONT_PT.
+DEFAULT_DOC_BODY_FONT_PT = 11.0
+DEFAULT_MIN_FONT_PT = 6.0
+
+FitCountMode = Literal["min", "normal"]
+FitCountArg = Union[int, FitCountMode]
+
+
+def min_scale_for_font(
+    min_font_pt: float,
+    *,
+    base_font_pt: float = DEFAULT_DOC_BODY_FONT_PT,
+) -> float:
+    """Smallest uniform scale that keeps *base_font_pt* ≥ *min_font_pt*."""
+    base = float(base_font_pt)
+    need = float(min_font_pt)
+    if base <= 0 or need <= 0:
+        return 0.0
+    return min(1.0, need / base)
 
 # Pillow < 9.1 (e.g. Ubuntu 22.04) lacks Image.Resampling / Transpose / Dither.
 _RESAMPLE_LANCZOS = getattr(
@@ -519,6 +544,101 @@ def resolve_scale_fit(
     return scale_n, mode
 
 
+def parse_fit_count(value: object, *, default: FitCountArg = "min") -> FitCountArg:
+    """Parse ``--fit-count``: positive int, ``min``, or ``normal``."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        raise ValueError(f"invalid --fit-count {value!r}")
+    if isinstance(value, int):
+        if value < 1:
+            raise ValueError("--fit-count must be ≥ 1")
+        return value
+    if isinstance(value, float):
+        if not value.is_integer() or value < 1:
+            raise ValueError("--fit-count must be ≥ 1")
+        return int(value)
+    text = str(value).strip().lower()
+    if text in ("min", "normal"):
+        return text  # type: ignore[return-value]
+    try:
+        n = int(text, 10)
+    except ValueError as e:
+        raise ValueError(
+            f"invalid --fit-count {value!r}; use a positive int, 'min', or 'normal'"
+        ) from e
+    if n < 1:
+        raise ValueError("--fit-count must be ≥ 1")
+    return n
+
+
+def resolve_fit_count(
+    content_w: float,
+    content_h: float,
+    page_w: float,
+    page_h: float,
+    *,
+    mode: FitCountArg = "min",
+    min_fill: float = DEFAULT_MIN_FILL,
+    scale_up: bool = False,
+    min_scale: float = 0.0,
+) -> int:
+    """Choose page count for ``--scale fit`` from content vs one label page.
+
+    *page_w*/*page_h* are one label in the **same orientation as content**
+    (e.g. portrait content on landscape stock ⇒ page is ``paper_h × paper_w``).
+
+    ``normal``
+        Maximize paper use without extra scale-down: about
+        ``aspect × page_cross / page_along`` pages (ceil). Example: aspect
+        1:9, page 63×100 → ``9 × 63/100 ≈ 5.67`` → **6** pages.
+
+    ``min`` (default)
+        Fewest pages whose cross-axis fill is still ≥ *min_fill* (default
+        0.62). Same example → ``ceil(0.62 × 5.67) = 4``.
+        Also respects *min_scale* (from ``--min-font-size``) so scale-down
+        cannot shrink body text below the floor.
+
+    Without ``--scale-up``, never ask for more pages than native size needs
+    (cannot enlarge ink to meet *min_fill*).
+    """
+    if isinstance(mode, int):
+        return max(1, int(mode))
+
+    cw, ch = float(content_w), float(content_h)
+    pw, ph = float(page_w), float(page_h)
+    if cw <= 0 or ch <= 0 or pw <= 0 or ph <= 0:
+        return 1
+
+    fill = max(0.0, min(1.0, float(min_fill)))
+    floor = max(0.0, min(1.0, float(min_scale)))
+
+    # Tall vs wide relative to the page aspect → stack axis.
+    tall = ch * pw >= cw * ph
+    if tall:
+        aspect = ch / cw
+        n_full = aspect * pw / ph
+        native_factor = min(1.0, pw / cw)
+        n_native = max(1, math.ceil(ch * native_factor / ph - 1e-12))
+    else:
+        aspect = cw / ch
+        n_full = aspect * ph / pw
+        native_factor = min(1.0, ph / ch)
+        n_native = max(1, math.ceil(cw * native_factor / pw - 1e-12))
+
+    if mode == "normal":
+        n = max(1, math.ceil(n_full - 1e-12))
+    else:
+        # min: fill floor + optional font-size floor (more pages ⇒ less shrink).
+        n = max(1, math.ceil(fill * n_full - 1e-12))
+        if floor > 0:
+            n = max(n, max(1, math.ceil(floor * n_full - 1e-12)))
+
+    if not scale_up:
+        n = min(n, n_native)
+    return max(1, int(n))
+
+
 def slice_grid(
     img: Image.Image,
     tile_w: int,
@@ -558,12 +678,15 @@ def layout_for_fit_count(
     scale: ScaleName,
     fit_count: int,
     allow_upscale: bool = True,
+    min_scale: float = 0.0,
 ) -> tuple[list[Image.Image], float, tuple[int, int]]:
     """Scale *img* into label tiles according to --scale + --fit-count C.
 
     Returns ``(tiles, factor, (cols, rows))``.
 
-    * ``fit`` — C = max page count (pack into ≤C labels, vertical flow).
+    * ``fit`` — pack into ≤C labels along the **dominant** axis (tall →
+      vertical stack, wide → horizontal). Used after orientation matching
+      so long documents stay readable instead of a hairline on one label.
     * ``fit-width`` — target width = C·page_width; height from aspect → C×X tiles
       when upscaling is allowed.
     * ``fit-height`` — target height = C·page_height; width from aspect → Y×C tiles
@@ -571,37 +694,54 @@ def layout_for_fit_count(
 
     When *allow_upscale* is false, never enlarge (factor ≤ 1): keep the document's
     native size (e.g. rendered font size), but still shrink if it exceeds the
-    C-page budget. Tile grid then follows the scaled size (cols/rows ≤ C on the
-    constrained axis).
+    C-page budget. *min_scale* (from ``--min-font-size``) floors scale-down.
     """
     src = img.convert("RGB")
     sw, sh = src.size
     if sw <= 0 or sh <= 0:
         raise ValueError("empty image for tiling")
     c = max(1, int(fit_count))
+    floor = max(0.0, min(1.0, float(min_scale)))
 
-    if scale == "fit":
-        # Pack into ≤C pages (contain into box_w × C·box_h).
-        target_h = box_h * c
-        factor = min(box_w / sw, target_h / sh)
+    def _apply_floor(factor: float) -> float:
         if not allow_upscale:
             factor = min(factor, 1.0)
+        if floor > 0:
+            factor = max(factor, floor)
+        return factor
+
+    if scale == "fit":
+        # Dominant axis: match how resolve_fit_count counts pages.
+        tall = sh * box_w >= sw * box_h
+        if tall:
+            target_h = box_h * c
+            factor = _apply_floor(min(box_w / sw, target_h / sh))
+            dw = max(1, int(round(sw * factor)))
+            dh = max(1, int(round(sh * factor)))
+            scaled = src.resize((dw, dh), _RESAMPLE_LANCZOS)
+            canvas_h = min(target_h, max(box_h, ((dh + box_h - 1) // box_h) * box_h))
+            canvas = Image.new("RGB", (box_w, canvas_h), (255, 255, 255))
+            canvas.paste(scaled, ((box_w - dw) // 2, 0))
+            tiles = slice_grid(canvas, box_w, box_h, max_tiles=c)
+            return tiles, factor, (1, len(tiles))
+
+        # Wide strip (typical after rotating a long portrait doc onto landscape).
+        target_w = box_w * c
+        factor = _apply_floor(min(target_w / sw, box_h / sh))
         dw = max(1, int(round(sw * factor)))
         dh = max(1, int(round(sh * factor)))
         scaled = src.resize((dw, dh), _RESAMPLE_LANCZOS)
-        canvas_h = min(target_h, max(box_h, ((dh + box_h - 1) // box_h) * box_h))
-        canvas = Image.new("RGB", (box_w, canvas_h), (255, 255, 255))
-        canvas.paste(scaled, ((box_w - dw) // 2, 0))
-        tiles = slice_grid(canvas, box_w, box_h, max_tiles=c)
-        return tiles, factor, (1, len(tiles))
+        cols = min(c, max(1, (dw + box_w - 1) // box_w))
+        rows = max(1, (dh + box_h - 1) // box_h)
+        canvas = Image.new("RGB", (cols * box_w, rows * box_h), (255, 255, 255))
+        y0 = max(0, (box_h - dh) // 2) if rows == 1 else 0
+        canvas.paste(scaled, (0, y0))
+        return slice_grid(canvas, box_w, box_h, max_tiles=c), factor, (cols, rows)
 
     if scale == "fit-width":
         # Target width = C·page_width → C×X labels when upscaling.
         target_w = c * box_w
-        factor = target_w / sw
-        if not allow_upscale:
-            # Keep native size (document font), only shrink if wider than C pages.
-            factor = min(factor, 1.0)
+        factor = _apply_floor(target_w / sw)
         dw = max(1, int(round(sw * factor)))
         dh = max(1, int(round(sh * factor)))
         scaled = src.resize((dw, dh), _RESAMPLE_LANCZOS)
@@ -617,9 +757,7 @@ def layout_for_fit_count(
     if scale == "fit-height":
         # Target height = C·page_height → Y×C labels when upscaling.
         target_h = c * box_h
-        factor = target_h / sh
-        if not allow_upscale:
-            factor = min(factor, 1.0)
+        factor = _apply_floor(target_h / sh)
         dw = max(1, int(round(sw * factor)))
         dh = max(1, int(round(sh * factor)))
         scaled = src.resize((dw, dh), _RESAMPLE_LANCZOS)
@@ -1444,7 +1582,8 @@ def render_images(
     scale: ScaleName = "fit",
     fit: FitMode = "cover",
     scale_up: bool = False,
-    fit_count: Optional[int] = None,
+    fit_count: Optional[FitCountArg] = None,
+    min_fill: float = DEFAULT_MIN_FILL,
     adjust: Optional[ImageAdjust] = None,
     auto_waterline: bool = True,
 ) -> list[tuple[bytes, ImageRenderPlan]]:
@@ -1452,21 +1591,19 @@ def render_images(
         scale=scale, fit=fit, scale_up=scale_up, default_scale="fit"
     )
     margins = margins or MarginsMm()
-    # Multi-tile when fit-width/height, or fit with an explicit --fit-count.
-    multi = scale_n in ("fit-width", "fit-height") or (
-        scale_n == "fit" and fit_count is not None
-    )
-    if multi and fit_count is None:
-        fit_count = 1
+    fc_mode = parse_fit_count(fit_count, default="min")
+    # Multi-tile for fit-width/height, or fit when auto/int asks for pages.
+    multi = scale_n in ("fit", "fit-width", "fit-height")
 
     jobs: list[tuple[bytes, ImageRenderPlan]] = []
     for path in paths:
-        if multi and fit_count and fit_count > 0 and scale_n != "none":
+        if multi and scale_n != "none":
             img = ImageOps.exif_transpose(Image.open(path))
             paper_orient = default_orientation(geo.width_mm, geo.height_mm)
             if orientation in ("landscape", "portrait"):
                 orient = orientation
             else:
+                # Auto: match paper so the long edge uses the label's long edge.
                 orient = paper_orient
             img, _rot = maybe_rotate_for_orientation(img, orient)
             label_w = tspl.mm_to_dots(geo.width_mm, dpi)
@@ -1477,12 +1614,42 @@ def render_images(
             mb = tspl.mm_to_dots(margins.bottom, dpi)
             box_w = max(1, label_w - ml - mr)
             box_h = max(1, label_h - mt - mb)
+            c = resolve_fit_count(
+                img.size[0],
+                img.size[1],
+                box_w,
+                box_h,
+                mode=fc_mode,
+                min_fill=min_fill,
+                scale_up=scale_up,
+            )
+            if scale_n == "fit" and c == 1 and not isinstance(fc_mode, int):
+                # Short content: single-label object-fit (readable, no tiling).
+                mono, plan = place_raster(
+                    img,
+                    geo,
+                    path=str(path),
+                    orientation=orient,
+                    dither=dither,
+                    margins=margins,
+                    threshold=threshold,
+                    dpi=dpi,
+                    copies=copies,
+                    scale=scale_n,
+                    fit=fit_n,
+                    scale_up=scale_up,
+                    adjust=adjust,
+                    apply_orientation=False,
+                    auto_waterline=auto_waterline,
+                )
+                jobs.append((build_bitmap_job(mono, geo, plan, post=post), plan))
+                continue
             tiles, factor, _grid = layout_for_fit_count(
                 img,
                 box_w,
                 box_h,
                 scale=scale_n,
-                fit_count=fit_count,
+                fit_count=c,
                 allow_upscale=scale_up,
             )
             page_count = len(tiles)

@@ -105,6 +105,7 @@ class DocPrintTests(unittest.TestCase):
                 scale="fit",
                 fit="contain",
                 scale_up=True,
+                fit_count=1,
                 dither="threshold",
             )
         self.assertEqual(len(jobs), 1)
@@ -113,17 +114,17 @@ class DocPrintTests(unittest.TestCase):
         self.assertGreater(plan.scale_factor, 1.0)
 
     @_needs_doc_render
-    def test_md_fit_defaults_one_page(self) -> None:
+    def test_md_fit_min_paginates_long_doc(self) -> None:
+        """Default fit-count=min: long docs use several pages, not a hairline."""
         geo = tspl.LabelGeometry(width_mm=100, height_mm=63, gap_mm=2)
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "n.md"
             path.write_text("# Hi\n\n" + ("line\n" * 40), encoding="utf-8")
             jobs = docprint.render_document_pages(
-                path, geo, scale="fit", fit="cover", dither="threshold"
+                path, geo, scale="fit", fit="contain", dither="threshold"
             )
-        self.assertEqual(len(jobs), 1)
-        _job, plan = jobs[0]
-        self.assertEqual(plan.page_count, 1)
+        self.assertGreaterEqual(len(jobs), 2)
+        self.assertEqual(jobs[0][1].page_count, len(jobs))
 
     @_needs_doc_render
     def test_fit_one_sheet_fills_width_not_tiles(self) -> None:
@@ -144,6 +145,7 @@ class DocPrintTests(unittest.TestCase):
                 scale="fit",
                 fit="contain",
                 scale_up=True,
+                fit_count=1,
                 dither="threshold",
             )
         self.assertEqual(len(jobs), 1)

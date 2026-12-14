@@ -580,7 +580,46 @@ class T461Plugin(ModelPlugin):
         post: tspl.PostAction = args.post
         media: dict[str, Any] = {}
         cfg2: dict[str, str] = {}
-        fit_count = getattr(args, "fit_count", None)
+        try:
+            fit_count = imageprint.parse_fit_count(
+                getattr(args, "fit_count", None), default="min"
+            )
+        except ValueError as e:
+            print(f"print: {e}", file=sys.stderr)
+            return 2
+        min_fill_arg = getattr(args, "min_fill", None)
+        min_fill = (
+            float(min_fill_arg)
+            if min_fill_arg is not None
+            else imageprint.DEFAULT_MIN_FILL
+        )
+        if not 0.0 < min_fill <= 1.0:
+            print("print: --min-fill must be in (0, 1]", file=sys.stderr)
+            return 2
+        min_font_arg = getattr(args, "min_font_size", None)
+        min_font_pt = (
+            float(min_font_arg)
+            if min_font_arg is not None
+            else imageprint.DEFAULT_MIN_FONT_PT
+        )
+        if min_font_pt <= 0:
+            print("print: --min-font-size must be > 0", file=sys.stderr)
+            return 2
+        font_size = getattr(args, "font_size", None)
+        fonts = docprint.DocFonts(
+            family=getattr(args, "font_family", None) or docprint.DEFAULT_FONT_FAMILY,
+            mono=getattr(args, "font_mono", None) or docprint.DEFAULT_FONT_MONO,
+            size_pt=(
+                float(font_size)
+                if font_size is not None
+                else imageprint.DEFAULT_DOC_BODY_FONT_PT
+            ),
+            line_height=(
+                float(getattr(args, "font_line_height"))
+                if getattr(args, "font_line_height", None) is not None
+                else 1.35
+            ),
+        ).clamp()
 
         def _geo_from_available() -> tspl.LabelGeometry:
             return self._resolve_print_geometry(args, media, info)
@@ -614,6 +653,7 @@ class T461Plugin(ModelPlugin):
                         fit=img_fit,
                         scale_up=bool(getattr(args, "scale_up", False)),
                         fit_count=fit_count,
+                        min_fill=min_fill,
                         adjust=adjust,
                         auto_waterline=not threshold_locked,
                     )
@@ -626,6 +666,9 @@ class T461Plugin(ModelPlugin):
                         scale=doc_scale,
                         fit=doc_fit,
                         fit_count=fit_count,
+                        min_fill=min_fill,
+                        min_font_pt=min_font_pt,
+                        fonts=fonts,
                         orientation=orient,
                         dither=dither,
                         margins=margins,
