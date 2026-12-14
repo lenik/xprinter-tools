@@ -29,19 +29,40 @@ def media_cache_path(*, serial: str = "", vid_pid: str = "", model: str = "") ->
     return cache_dir() / f"media-{safe}.json"
 
 
-def load_media_cache(
-    *, serial: str = "", vid_pid: str = "", model: str = ""
-) -> Optional[dict[str, Any]]:
-    path = media_cache_path(serial=serial, vid_pid=vid_pid, model=model)
-    if not path.is_file():
-        return None
+def _read_media_json(path: Path) -> Optional[dict[str, Any]]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-    if not isinstance(data, dict):
+    return data if isinstance(data, dict) else None
+
+
+def load_media_cache(
+    *, serial: str = "", vid_pid: str = "", model: str = ""
+) -> Optional[dict[str, Any]]:
+    path = media_cache_path(serial=serial, vid_pid=vid_pid, model=model)
+    data = _read_media_json(path) if path.is_file() else None
+    if data is not None:
+        return data
+    # Offline / --preview: serial unknown — use newest cache for this model.
+    want = (model or "").strip().lower()
+    if not want or serial or vid_pid:
         return None
-    return data
+    newest: Optional[dict[str, Any]] = None
+    newest_at = ""
+    for media_path in cache_dir().glob("media-*.json"):
+        row = _read_media_json(media_path)
+        if not row:
+            continue
+        if str(row.get("model") or "").strip().lower() != want:
+            continue
+        saved = str(row.get("saved_at") or "")
+        mtime = f"{media_path.stat().st_mtime_ns:020d}"
+        key = saved or mtime
+        if key >= newest_at:
+            newest_at = key
+            newest = row
+    return newest
 
 
 def save_media_cache(
@@ -91,3 +112,55 @@ def cache_geometry(cache: dict[str, Any]) -> dict[str, Optional[float]]:
         "gap_offset_mm": f("gap_offset_mm"),
         "offset_mm": f("offset_mm"),
     }
+
+
+def last_model_path() -> Path:
+    return cache_dir() / "last-model.json"
+
+
+def save_last_model(model: str) -> Path:
+    """Remember the model plugin last used successfully (for --preview offline)."""
+    name = (model or "").strip().lower()
+    path = last_model_path()
+    if not name:
+        return path
+    payload = {
+        "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "model": name,
+    }
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def load_last_model() -> Optional[str]:
+    """Return last used model name, or newest media-*.json ``model`` field."""
+    path = last_model_path()
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            data = None
+        if isinstance(data, dict):
+            name = str(data.get("model") or "").strip().lower()
+            if name:
+                return name
+
+    newest_model: Optional[str] = None
+    newest_at = ""
+    for media_path in cache_dir().glob("media-*.json"):
+        try:
+            data = json.loads(media_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        name = str(data.get("model") or "").strip().lower()
+        if not name:
+            continue
+        saved = str(data.get("saved_at") or "")
+        mtime = f"{media_path.stat().st_mtime_ns:020d}"
+        key = saved or mtime
+        if key >= newest_at:
+            newest_at = key
+            newest_model = name
+    return newest_model

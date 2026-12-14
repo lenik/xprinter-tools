@@ -84,7 +84,7 @@ Printable face ~100 mm across the head, ~63 mm along feed:
 
 ----
 xprinter media apply --width 100 --height 63 --gap 2 --offset 0
-xprinter print --check
+xprinter print --preview
 xprinter print --test --post cut
 ----
 
@@ -161,7 +161,7 @@ BASIC / DOWNLOAD / file manager: not wrapped — use vendor tools or `raw` caref
 == Print dry-run
 
 ----
-xprinter print --check
+xprinter print --preview
 ----
 
 Shows media and text lines; does **not** send to the printer.
@@ -175,7 +175,7 @@ xprinter print photo.png --fit cover --brightness 0.1
 xprinter print notes.md --fit contain
 xprinter print report.pdf --scale fit --fit cover --in-pages 3
 xprinter print photo.png --channel r --contrast 0.2 --exposure -0.1
-xprinter print a.html --check
+xprinter print a.html --preview
 ----
 
 Supported documents:: `.txt` `.md` `.htm`/`.html` `.pdf` `.doc`/`.docx` `.odt` `.rtf` … +
@@ -186,13 +186,16 @@ Supported documents:: `.txt` `.md` `.htm`/`.html` `.pdf` `.doc`/`.docx` `.odt` `
 *--fit-count*:: `min` (default) | `normal` | `N`. Fewest readable pages (`min`, fill ≥ `--min-fill`) or full-bleed (`normal`). Long docs paginate instead of a hairline on one label. +
 *--min-fill*:: cross-axis fill floor for `fit-count=min` (default `0.62`). +
 *--min-font-size*:: scale-down floor in pt (default `6`) so body text stays readable. +
-*--font-family* / *--font-mono* / *--font-size* / *--font-line-height*:: md/txt fonts (Noto CJK fallbacks by default). +
+*--font-sans* / *--font-serif* / *--font-mono*:: body / blockquote / code stacks (CJK defaults). +
+*--font-family*:: extra fallback appended to all three stacks. +
+*--font-size* / *--line-height*:: body size and line-height. +
+*--preview* / *-o* _PREFIX_:: PDF preview (temp+open, or ``PREFIX_N.pdf`` / ``DIR/N.pdf``). +
 *--scale-up*:: allow `contain` / fit-width / fit-height to enlarge. +
 *--image-type*:: `portrait` | `animal` | `food` | `landscape` | `product` | `scan` | `anime` — dither/tone preset; histogram sets waterline. +
 *--brightness* / *--contrast* / *--exposure*:: tone `-1..1` (images and documents). +
 *--channel*:: `r|g|b|c|m|y|k|h|s|v` (default `v`). +
 *--dither*:: `none` | `threshold` | `floyd` | `ordered`. +
-*--margin* / *--margins*:: uniform mm, or `L,T,R,B`. +
+*--margin* _T[,R[,B[,L]]]_:: uniform mm, or `L,T,R,B`. +
 Auto `-l`/`-p` matching uses the label long edge; documents default portrait (rotated onto landscape paper).
 
 == See also

@@ -212,8 +212,12 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
             --min-fill R       min cross-axis fill for fit-count=min (default 0.62)
             --min-font-size PT floor for scale-down (default 6); body CSS size
                                after scale must stay ≥ this
-            --font-family / --font-mono / --font-size / --font-line-height
-                 typeface for md/txt/html-fragments (i18n CJK fallbacks by default)
+            --font-sans / --font-serif / --font-mono
+                 typeface stacks for body / blockquote / code (i18n CJK by default)
+            --font-family  extra fallback appended to sans/serif/mono
+            --font-size / --line-height   (font-size: CSS length, default unit pt)
+            --margin T[,R[,B[,L]]]         CSS margin shorthand (default unit mm)
+            --preview [-o PREFIX]  PDF preview (temp+open, or prefix_N.pdf / dir/N.pdf)
             --scale-up         allow contain / fit-width / fit-height to enlarge
             Tone (images + docs): --brightness/--contrast/--exposure/--channel
             --image-type portrait|animal|food|landscape|product|scan|anime
@@ -234,9 +238,17 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
     )
     p.add_argument("--test", action="store_true", help="Built-in test label")
     p.add_argument(
-        "--check",
+        "--preview",
         action="store_true",
-        help="Show what would print; do not send to printer",
+        help="PDF preview; do not send to printer (opens viewer if -o omitted)",
+    )
+    p.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        metavar="PREFIX",
+        dest="output",
+        help="With --preview: write prefix_N.pdf (or dir/N.pdf if PREFIX is a directory)",
     )
     p.add_argument(
         "-n",
@@ -290,40 +302,52 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
     )
     p.add_argument(
         "--min-font-size",
-        type=float,
         default=None,
-        metavar="PT",
+        metavar="SIZE",
         dest="min_font_size",
-        help="Min effective body font after scale-down (default 6pt)",
+        help="Min effective body font after scale-down (CSS length; default unit pt, default 6)",
     )
     p.add_argument(
         "--font-family",
         default=None,
         metavar="CSS",
         dest="font_family",
-        help="CSS font-family for md/txt (default: DejaVu + Noto CJK stack)",
+        help="Extra CSS font-family fallback appended to sans/serif/mono",
+    )
+    p.add_argument(
+        "--font-sans",
+        default=None,
+        metavar="CSS",
+        dest="font_sans",
+        help="Body/UI font-family (default: Segoe UI… + Noto Sans CJK)",
+    )
+    p.add_argument(
+        "--font-serif",
+        default=None,
+        metavar="CSS",
+        dest="font_serif",
+        help="Blockquote/.serif font-family (default: Georgia… + Noto Serif CJK)",
     )
     p.add_argument(
         "--font-mono",
         default=None,
         metavar="CSS",
         dest="font_mono",
-        help="CSS font-family for code/pre",
+        help="Code/pre font-family (default: PT Mono / Fira Code)",
     )
     p.add_argument(
         "--font-size",
-        type=float,
         default=None,
-        metavar="PT",
+        metavar="SIZE",
         dest="font_size",
-        help="Body font-size in pt for md/txt (default 11)",
+        help="Body font-size for md/txt (CSS length; default unit pt, default 11)",
     )
     p.add_argument(
-        "--font-line-height",
+        "--line-height",
         type=float,
         default=None,
         metavar="N",
-        dest="font_line_height",
+        dest="line_height",
         help="CSS line-height for md/txt (default 1.35)",
     )
     p.add_argument(
@@ -402,16 +426,9 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
     )
     p.add_argument(
         "--margin",
-        type=float,
         default=None,
-        metavar="MM",
-        help="Uniform margin mm on all sides",
-    )
-    p.add_argument(
-        "--margins",
-        default=None,
-        metavar="L,T,R,B",
-        help="Margins mm as L,T,R,B (or single value)",
+        metavar="T[,R[,B[,L]]]",
+        help="CSS margin shorthand T[,R[,B[,L]]] (units: mm/cm/in/pt/px/em/%%; default mm)",
     )
     p.add_argument("--width", type=float, default=None)
     p.add_argument("--height", type=float, default=None)
@@ -512,7 +529,20 @@ def run_cutter(g: GlobalOptions, args: argparse.Namespace) -> int:
 
 
 def run_print(g: GlobalOptions, args: argparse.Namespace) -> int:
-    info, plugin = _resolve(g)
+    preview = bool(
+        getattr(args, "preview", False) or getattr(args, "output", None)
+    )
+    try:
+        info, plugin = pick_device_and_model(g, offline_ok=preview)
+    except LookupError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    if preview and info is None and not g.model:
+        print(
+            f"print --preview: no matching USB device; using model {plugin.name!r} "
+            "(last-used / cache)",
+            file=sys.stderr,
+        )
     return plugin.print_job(g, args, info)
 
 

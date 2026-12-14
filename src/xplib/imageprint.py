@@ -6,9 +6,15 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, Optional, Sequence, Union
+from typing import Callable, Literal, Optional, Sequence, Union
 
 from PIL import Image, ImageEnhance, ImageOps
 
@@ -133,6 +139,120 @@ IMAGE_TYPE_ALIASES: dict[str, ImageType] = {
 }
 
 
+# CSS-like lengths: number + optional unit (default depends on caller).
+_LENGTH_RE = re.compile(
+    r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*"
+    r"([a-zA-Z%]+)?\s*$"
+)
+
+# Absolute / font-relative units → millimetres (px = CSS reference pixel @ 96dpi).
+_MM_PER_UNIT = {
+    "mm": 1.0,
+    "cm": 10.0,
+    "q": 0.25,  # CSS Q = 1/4 mm
+    "in": 25.4,
+    "pc": 25.4 / 6.0,
+    "pt": 25.4 / 72.0,
+    "px": 25.4 / 96.0,
+}
+
+
+def parse_length_token(
+    text: str,
+    *,
+    default_unit: str = "mm",
+) -> tuple[float, str]:
+    """Parse ``12``, ``12mm``, ``0.5in``, ``11pt``, ``10%``, ``1.2em`` → (value, unit)."""
+    raw = (text or "").strip()
+    if not raw:
+        raise ValueError("empty length")
+    m = _LENGTH_RE.match(raw)
+    if not m:
+        raise ValueError(f"invalid length {text!r}")
+    value = float(m.group(1))
+    unit = (m.group(2) or default_unit).lower()
+    if unit in ("", "mm", "cm", "q", "in", "pc", "pt", "px", "em", "rem", "%"):
+        return value, unit if unit else default_unit
+    raise ValueError(
+        f"unknown unit {unit!r} in {text!r} "
+        "(use mm/cm/q/in/pc/pt/px/em/rem/%)"
+    )
+
+
+def length_to_mm(
+    value: float,
+    unit: str,
+    *,
+    ref_mm: Optional[float] = None,
+    font_pt: float = DEFAULT_DOC_BODY_FONT_PT,
+) -> float:
+    """Convert a parsed length to millimetres."""
+    u = (unit or "mm").lower()
+    if u == "%":
+        if ref_mm is None or ref_mm <= 0:
+            raise ValueError("% length needs a reference size (label width)")
+        return float(value) * float(ref_mm) / 100.0
+    if u in ("em", "rem"):
+        # 1em = current body font size (pt) → mm
+        return float(value) * float(font_pt) * (25.4 / 72.0)
+    if u not in _MM_PER_UNIT:
+        raise ValueError(f"unknown unit {unit!r}")
+    return float(value) * _MM_PER_UNIT[u]
+
+
+def length_to_pt(
+    value: float,
+    unit: str,
+    *,
+    font_pt: float = DEFAULT_DOC_BODY_FONT_PT,
+) -> float:
+    """Convert a parsed length to typographic points (for ``--font-size``)."""
+    u = (unit or "pt").lower()
+    if u == "%":
+        return float(value) * float(font_pt) / 100.0
+    if u in ("em", "rem"):
+        return float(value) * float(font_pt)
+    if u == "pt":
+        return float(value)
+    if u == "pc":
+        return float(value) * 12.0
+    if u == "px":
+        return float(value) * 72.0 / 96.0
+    if u in _MM_PER_UNIT:
+        return length_to_mm(value, u) * 72.0 / 25.4
+    raise ValueError(f"unknown unit {unit!r}")
+
+
+def parse_length_mm(
+    text: str,
+    *,
+    default_unit: str = "mm",
+    ref_mm: Optional[float] = None,
+    font_pt: float = DEFAULT_DOC_BODY_FONT_PT,
+) -> float:
+    value, unit = parse_length_token(text, default_unit=default_unit)
+    return length_to_mm(value, unit, ref_mm=ref_mm, font_pt=font_pt)
+
+
+def parse_length_pt(
+    text: Union[str, float, int, None],
+    *,
+    default_unit: str = "pt",
+    default: Optional[float] = None,
+    font_pt: float = DEFAULT_DOC_BODY_FONT_PT,
+) -> Optional[float]:
+    """Parse a font-size-like CLI value to points; ``None`` → *default*."""
+    if text is None:
+        return default
+    if isinstance(text, (int, float)):
+        return length_to_pt(float(text), default_unit, font_pt=font_pt)
+    raw = str(text).strip()
+    if not raw:
+        return default
+    value, unit = parse_length_token(raw, default_unit=default_unit)
+    return length_to_pt(value, unit, font_pt=font_pt)
+
+
 @dataclass
 class MarginsMm:
     left: float = 0.0
@@ -141,21 +261,57 @@ class MarginsMm:
     bottom: float = 0.0
 
     @classmethod
-    def parse(cls, text: Optional[str], *, uniform: Optional[float] = None) -> "MarginsMm":
+    def parse(
+        cls,
+        text: Optional[str],
+        *,
+        uniform: Optional[float] = None,
+        ref_mm: Optional[float] = None,
+        font_pt: float = DEFAULT_DOC_BODY_FONT_PT,
+        default_unit: str = "mm",
+    ) -> "MarginsMm":
+        """Parse CSS margin shorthand ``T[,R[,B[,L]]]`` (default unit mm).
+
+        1 value → all sides; 2 → T/B, L/R; 3 → T, L/R, B; 4 → T, R, B, L.
+        *uniform* is a deprecated alias for a single bare millimetre value.
+        """
         if uniform is not None and text:
             raise ValueError("use either --margin or --margins, not both")
         if uniform is not None:
             u = float(uniform)
-            return cls(u, u, u, u)
-        if not text:
+            return cls(left=u, top=u, right=u, bottom=u)
+        if not text or not str(text).strip():
             return cls()
-        parts = [p.strip() for p in text.replace(" ", "").split(",")]
+        # Allow spaces around commas: "2mm, 1em, 4, 8px"
+        raw_parts = [p.strip() for p in str(text).split(",")]
+        if any(p == "" for p in raw_parts):
+            raise ValueError(
+                "--margin needs CSS shorthand T[,R[,B[,L]]] "
+                f"(got {text!r})"
+            )
+        parts = raw_parts
+        if len(parts) not in (1, 2, 3, 4):
+            raise ValueError(
+                "--margin needs CSS shorthand T[,R[,B[,L]]] "
+                "(1–4 lengths; default unit mm)"
+            )
+
+        def _mm(tok: str) -> float:
+            return parse_length_mm(
+                tok, default_unit=default_unit, ref_mm=ref_mm, font_pt=font_pt
+            )
+
         if len(parts) == 1:
-            u = float(parts[0])
-            return cls(u, u, u, u)
-        if len(parts) == 4:
-            return cls(float(parts[0]), float(parts[1]), float(parts[2]), float(parts[3]))
-        raise ValueError("--margins needs M or L,T,R,B (mm)")
+            v = _mm(parts[0])
+            return cls(left=v, top=v, right=v, bottom=v)
+        if len(parts) == 2:
+            tb, lr = _mm(parts[0]), _mm(parts[1])
+            return cls(left=lr, top=tb, right=lr, bottom=tb)
+        if len(parts) == 3:
+            t, lr, b = _mm(parts[0]), _mm(parts[1]), _mm(parts[2])
+            return cls(left=lr, top=t, right=lr, bottom=b)
+        t, r, b, left = (_mm(parts[0]), _mm(parts[1]), _mm(parts[2]), _mm(parts[3]))
+        return cls(left=left, top=t, right=r, bottom=b)
 
 
 @dataclass
@@ -474,6 +630,10 @@ class ImageRenderPlan:
     histo_mean: float = 0.0
     histo_median: float = 0.0
     waterline: int = 128
+    # 1-bit content bitmap for --preview PDF (not part of equality/repr).
+    preview_mono: Optional[Image.Image] = field(
+        default=None, repr=False, compare=False
+    )
 
 
 def default_orientation(label_w_mm: float, label_h_mm: float) -> OrientationName:
@@ -1478,6 +1638,7 @@ def place_raster(
         histo_mean=tone.mean,
         histo_median=tone.median,
         waterline=effective_thr,
+        preview_mono=mono,
     )
     return mono, plan
 
@@ -1566,6 +1727,132 @@ def plan_summary(plan: ImageRenderPlan) -> list[str]:
         ]
     )
     return lines
+
+
+def compose_page_preview(
+    plan: ImageRenderPlan,
+    *,
+    dpi: int,
+    mm_to_dots: Callable[..., int],
+) -> Image.Image:
+    """Full-page RGB preview (white label + black content) for PDF export."""
+    mono = plan.preview_mono
+    if mono is None:
+        raise ValueError(f"no preview raster for {plan.path!r} page {plan.page_index}")
+    try:
+        label_w = int(mm_to_dots(plan.label_w_mm, dpi))
+        label_h = int(mm_to_dots(plan.label_h_mm, dpi))
+    except TypeError:
+        label_w = int(mm_to_dots(plan.label_w_mm, dpi=dpi))
+        label_h = int(mm_to_dots(plan.label_h_mm, dpi=dpi))
+    canvas = Image.new("1", (max(1, label_w), max(1, label_h)), 1)
+    canvas.paste(mono.convert("1"), (plan.placed_x_dots, plan.placed_y_dots))
+    return canvas.convert("RGB")
+
+
+def preview_output_paths(
+    prefix: str,
+    count: int,
+    *,
+    ext: str = "pdf",
+) -> list[Path]:
+    """Map ``-o`` PREFIX to ``prefix_<seq>.ext`` or ``dir/<seq>.ext``."""
+    if count < 1:
+        return []
+    ext = ext.lstrip(".") or "pdf"
+    width = max(1, len(str(count)))
+    raw = prefix
+    as_dir = raw.endswith(("/", "\\")) or Path(raw).is_dir()
+    if as_dir:
+        directory = Path(raw)
+        directory.mkdir(parents=True, exist_ok=True)
+        return [directory / f"{i:0{width}d}.{ext}" for i in range(1, count + 1)]
+    base = Path(raw)
+    if base.parent and str(base.parent) not in ("", "."):
+        base.parent.mkdir(parents=True, exist_ok=True)
+    return [
+        Path(f"{raw}_{i:0{width}d}.{ext}") for i in range(1, count + 1)
+    ]
+
+
+def _save_pdf_pages(
+    pages: Sequence[Image.Image],
+    path: Path,
+    *,
+    dpi: int,
+) -> None:
+    rgb = [p.convert("RGB") for p in pages]
+    first, rest = rgb[0], rgb[1:]
+    first.save(
+        path,
+        "PDF",
+        resolution=float(dpi),
+        save_all=bool(rest),
+        append_images=rest,
+    )
+
+
+def open_preview_file(path: Path) -> None:
+    """Open *path* with the desktop default handler (best-effort)."""
+    path = Path(path)
+    opener = shutil.which("xdg-open") or shutil.which("open")
+    if opener:
+        subprocess.Popen(
+            [opener, str(path)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return
+    if sys.platform == "win32":
+        os.startfile(str(path))  # type: ignore[attr-defined]
+        return
+    raise RuntimeError(f"no viewer command to open {path}")
+
+
+def write_preview_pdfs(
+    plans: Sequence[ImageRenderPlan],
+    *,
+    output: Optional[str],
+    dpi: int,
+    mm_to_dots: Callable[..., int],
+    open_viewer: bool = True,
+    temp_prefix: str = "print-preview-",
+) -> list[Path]:
+    """Write preview PDF(s) from rendered plans.
+
+    * ``output`` unset → one multi-page temp PDF; open it when *open_viewer*.
+    * ``output`` set → one PDF per page: ``prefix_N.pdf`` or ``dir/N.pdf``.
+    """
+    pages: list[Image.Image] = []
+    for plan in plans:
+        if plan.preview_mono is None:
+            continue
+        pages.append(compose_page_preview(plan, dpi=dpi, mm_to_dots=mm_to_dots))
+    if not pages:
+        return []
+
+    written: list[Path] = []
+    if output is None:
+        fd, name = tempfile.mkstemp(prefix=temp_prefix, suffix=".pdf")
+        os.close(fd)
+        path = Path(name)
+        _save_pdf_pages(pages, path, dpi=dpi)
+        written.append(path)
+        print(f"preview: {path}", file=sys.stderr)
+        if open_viewer:
+            try:
+                open_preview_file(path)
+            except Exception as e:
+                print(f"preview: could not open viewer ({e})", file=sys.stderr)
+        return written
+
+    paths = preview_output_paths(output, len(pages), ext="pdf")
+    for img, path in zip(pages, paths):
+        _save_pdf_pages([img], path, dpi=dpi)
+        written.append(path)
+        print(f"preview: {path}", file=sys.stderr)
+    return written
 
 
 def render_images(

@@ -17,25 +17,51 @@ from PIL import Image
 
 from . import imageprint, tspl
 
-# Latin + CJK fallbacks so md/txt without embedded fonts still render i18n.
-DEFAULT_FONT_FAMILY = (
-    "DejaVu Sans, "
+# Latin + CJK (+ emoji) stacks so md/txt without embedded fonts still render i18n.
+DEFAULT_FONT_SANS = (
+    "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif, "
+    "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', "
     '"Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK JP", '
-    '"Noto Sans CJK KR", "Noto Sans CJK HK", '
-    "WenQuanYi Micro Hei, sans-serif"
+    '"Noto Sans CJK KR", "Noto Sans CJK HK"'
+)
+DEFAULT_FONT_SERIF = (
+    "Georgia, 'Times New Roman', Times, "
+    "'Noto Serif CJK SC', 'Noto Serif CJK', 'Songti SC', SimSun, "
+    "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', serif"
 )
 DEFAULT_FONT_MONO = (
-    "DejaVu Sans Mono, Noto Sans Mono, "
-    '"Noto Sans Mono CJK SC", "Noto Sans Mono CJK TC", '
-    '"Noto Sans Mono CJK JP", "Noto Sans Mono CJK KR", monospace'
+    "'PT Mono Regular', 'PT Mono', 'Fira Code Light', 'Fira Code', monospace"
 )
+# Optional global fallback appended to sans/serif/mono (--font-family).
+DEFAULT_FONT_FAMILY = ""
+# Back-compat alias: older callers treated "family" as the body stack.
+DEFAULT_FONT_BODY = DEFAULT_FONT_SANS
+
+
+def _css_font_stack(*parts: str) -> str:
+    """Join CSS font-family fragments; skip empties; keep first occurrence."""
+    seen: list[str] = []
+    for part in parts:
+        frag = (part or "").strip().rstrip(",")
+        if not frag or frag in seen:
+            continue
+        seen.append(frag)
+    return ", ".join(seen)
 
 
 @dataclass
 class DocFonts:
-    """CSS fonts for docs that do not carry their own typeface settings."""
+    """CSS fonts for docs that do not carry their own typeface settings.
+
+    * ``sans`` — body / UI text (``--font-sans``)
+    * ``serif`` — blockquote / ``.serif`` (``--font-serif``)
+    * ``mono`` — ``pre`` / ``code`` (``--font-mono``)
+    * ``family`` — optional fallback appended to all three (``--font-family``)
+    """
 
     family: str = DEFAULT_FONT_FAMILY
+    sans: str = DEFAULT_FONT_SANS
+    serif: str = DEFAULT_FONT_SERIF
     mono: str = DEFAULT_FONT_MONO
     size_pt: float = imageprint.DEFAULT_DOC_BODY_FONT_PT
     mono_size_pt: float = 9.0
@@ -43,12 +69,23 @@ class DocFonts:
 
     def clamp(self) -> "DocFonts":
         return DocFonts(
-            family=(self.family or DEFAULT_FONT_FAMILY).strip() or DEFAULT_FONT_FAMILY,
+            family=(self.family or "").strip(),
+            sans=(self.sans or DEFAULT_FONT_SANS).strip() or DEFAULT_FONT_SANS,
+            serif=(self.serif or DEFAULT_FONT_SERIF).strip() or DEFAULT_FONT_SERIF,
             mono=(self.mono or DEFAULT_FONT_MONO).strip() or DEFAULT_FONT_MONO,
             size_pt=max(1.0, float(self.size_pt)),
             mono_size_pt=max(1.0, float(self.mono_size_pt)),
             line_height=max(1.0, float(self.line_height)),
         )
+
+    def body_stack(self) -> str:
+        return _css_font_stack(self.sans, self.family)
+
+    def serif_stack(self) -> str:
+        return _css_font_stack(self.serif, self.family)
+
+    def mono_stack(self) -> str:
+        return _css_font_stack(self.mono, self.family)
 
 IMAGE_EXTS = {
     ".png",
@@ -162,9 +199,11 @@ def _html_wrap(
         "<style>"
         f"{page_css}"
         "html,body{margin:0;padding:0;}"
-        f"body{{font-family:{fnt.family};font-size:{body_pt:g}pt;"
+        f"body{{font-family:{fnt.body_stack()};font-size:{body_pt:g}pt;"
         f"line-height:{fnt.line_height:g};color:#000;}}"
-        f"pre,code{{font-family:{fnt.mono};font-size:{fnt.mono_size_pt:g}pt;}}"
+        f"pre,code,kbd,samp{{font-family:{fnt.mono_stack()};"
+        f"font-size:{fnt.mono_size_pt:g}pt;}}"
+        f"blockquote,.serif{{font-family:{fnt.serif_stack()};}}"
         "img{max-width:100%;}"
         f"h1{{font-size:{h1_pt:g}pt;}}h2{{font-size:{h2_pt:g}pt;}}"
         f"h3{{font-size:{h3_pt:g}pt;}}"

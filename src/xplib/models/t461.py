@@ -57,6 +57,7 @@ class T461Plugin(ModelPlugin):
             if media.get("width_mm") is None or media.get("height_mm") is None:
                 return None
         path = cache.save_media_cache(media, source=source, **self._cache_ids(info))
+        cache.save_last_model(self.name)
         return str(path)
 
     def match_score(self, info: DeviceInfo) -> float:
@@ -515,14 +516,17 @@ class T461Plugin(ModelPlugin):
 
         files = list(getattr(args, "files", None) or getattr(args, "images", None) or [])
         copies = max(1, int(getattr(args, "copies", 1) or 1))
+        preview = bool(
+            getattr(args, "preview", False) or getattr(args, "output", None)
+        )
 
-        if not files and not args.test and not args.check:
+        if not files and not args.test and not preview:
             print(
-                "print: pass FILE(s) (image/document), or --test / --check",
+                "print: pass FILE(s) (image/document), or --test / --preview",
                 file=sys.stderr,
             )
             return 2
-        if args.check and not files and not args.test:
+        if preview and not files and not args.test:
             args.test = True
 
         if getattr(args, "landscape", False):
@@ -533,9 +537,28 @@ class T461Plugin(ModelPlugin):
             orientation = "auto"
 
         try:
+            font_size_pt = imageprint.parse_length_pt(
+                getattr(args, "font_size", None),
+                default_unit="pt",
+                default=imageprint.DEFAULT_DOC_BODY_FONT_PT,
+            )
+            assert font_size_pt is not None
+            min_font_pt = imageprint.parse_length_pt(
+                getattr(args, "min_font_size", None),
+                default_unit="pt",
+                default=imageprint.DEFAULT_MIN_FONT_PT,
+                font_pt=font_size_pt,
+            )
+            assert min_font_pt is not None
+            if min_font_pt <= 0:
+                print("print: --min-font-size must be > 0", file=sys.stderr)
+                return 2
+            margin_text = getattr(args, "margin", None)
+            # % margins resolve against --width when given; else after geo.
             margins = imageprint.MarginsMm.parse(
-                getattr(args, "margins", None),
-                uniform=getattr(args, "margin", None),
+                margin_text,
+                ref_mm=getattr(args, "width", None),
+                font_pt=font_size_pt,
             )
         except ValueError as e:
             print(f"print: {e}", file=sys.stderr)
@@ -596,30 +619,58 @@ class T461Plugin(ModelPlugin):
         if not 0.0 < min_fill <= 1.0:
             print("print: --min-fill must be in (0, 1]", file=sys.stderr)
             return 2
-        min_font_arg = getattr(args, "min_font_size", None)
-        min_font_pt = (
-            float(min_font_arg)
-            if min_font_arg is not None
-            else imageprint.DEFAULT_MIN_FONT_PT
-        )
-        if min_font_pt <= 0:
-            print("print: --min-font-size must be > 0", file=sys.stderr)
-            return 2
-        font_size = getattr(args, "font_size", None)
         fonts = docprint.DocFonts(
-            family=getattr(args, "font_family", None) or docprint.DEFAULT_FONT_FAMILY,
+            family=getattr(args, "font_family", None) or "",
+            sans=getattr(args, "font_sans", None) or docprint.DEFAULT_FONT_SANS,
+            serif=getattr(args, "font_serif", None) or docprint.DEFAULT_FONT_SERIF,
             mono=getattr(args, "font_mono", None) or docprint.DEFAULT_FONT_MONO,
-            size_pt=(
-                float(font_size)
-                if font_size is not None
-                else imageprint.DEFAULT_DOC_BODY_FONT_PT
-            ),
+            size_pt=font_size_pt,
             line_height=(
-                float(getattr(args, "font_line_height"))
-                if getattr(args, "font_line_height", None) is not None
+                float(getattr(args, "line_height"))
+                if getattr(args, "line_height", None) is not None
                 else 1.35
             ),
         ).clamp()
+
+        def _resolve_margins(geo: tspl.LabelGeometry) -> imageprint.MarginsMm:
+            """Re-resolve ``%`` margins against the label width (CSS)."""
+            if not margin_text or "%" not in str(margin_text):
+                return margins
+            return imageprint.MarginsMm.parse(
+                margin_text,
+                ref_mm=geo.width_mm,
+                font_pt=fonts.size_pt,
+            )
+
+        def _preview_jobs(
+            jobs: list[tuple[bytes, imageprint.ImageRenderPlan]],
+            *,
+            geo: tspl.LabelGeometry,
+            post: tspl.PostAction,
+        ) -> int:
+            print("print --preview (no print)")
+            print(f"post: {post}")
+            plans: list[imageprint.ImageRenderPlan] = []
+            for _job, plan in jobs:
+                print("---")
+                for line in imageprint.plan_summary(plan):
+                    print(f"  {line}")
+                plans.append(plan)
+            written = imageprint.write_preview_pdfs(
+                plans,
+                output=getattr(args, "output", None),
+                dpi=tspl.DPI,
+                mm_to_dots=tspl.mm_to_dots,
+                open_viewer=getattr(args, "output", None) is None,
+                temp_prefix="xprinter-preview-",
+            )
+            if not written:
+                print(
+                    "preview: no raster pages to export "
+                    f"(label {geo.width_mm:g}x{geo.height_mm:g}mm)",
+                    file=sys.stderr,
+                )
+            return 0
 
         def _geo_from_available() -> tspl.LabelGeometry:
             return self._resolve_print_geometry(args, media, info)
@@ -635,6 +686,7 @@ class T461Plugin(ModelPlugin):
                     "unsupported file type(s): " + ", ".join(str(u) for u in unknown)
                 )
             jobs: list[tuple[bytes, imageprint.ImageRenderPlan]] = []
+            page_margins = _resolve_margins(geo)
             # Images: auto rotates to match paper (portrait photo → landscape label).
             # Docs: auto ⇒ portrait layout; rotated onto landscape paper inside docprint.
             if images:
@@ -644,7 +696,7 @@ class T461Plugin(ModelPlugin):
                         geo,
                         orientation=orient,
                         dither=dither,
-                        margins=margins,
+                        margins=page_margins,
                         threshold=threshold,
                         dpi=tspl.DPI,
                         copies=copies,
@@ -671,7 +723,7 @@ class T461Plugin(ModelPlugin):
                         fonts=fonts,
                         orientation=orient,
                         dither=dither,
-                        margins=margins,
+                        margins=page_margins,
                         threshold=threshold,
                         dpi=tspl.DPI,
                         copies=copies,
@@ -681,33 +733,53 @@ class T461Plugin(ModelPlugin):
                 )
             return jobs
 
-        # --check can use cache/CLI only if the printer is busy/offline
-        if args.check and files:
-            try:
-                device = self.open_device(g, info)
-                with device:
-                    media = allconfig.media_from_allconfig(
-                        allconfig.read_allconfig(device, wait=2.0), dpi=tspl.DPI
+        # --preview never requires USB: optional live probe, else cache/CLI.
+        if preview:
+            media = {}
+            if info is not None:
+                try:
+                    device = self.open_device(g, info)
+                    with device:
+                        media = allconfig.media_from_allconfig(
+                            allconfig.read_allconfig(device, wait=2.0), dpi=tspl.DPI
+                        )
+                except (OSError, FileNotFoundError) as e:
+                    print(
+                        f"print --preview: printer unavailable ({e}); using cache/CLI",
+                        file=sys.stderr,
                     )
-            except OSError as e:
-                print(f"print --check: printer unavailable ({e}); using cache/CLI", file=sys.stderr)
-                media = {}
+                    media = {}
             try:
                 geo = _geo_from_available()
             except ValueError as e:
                 print(str(e), file=sys.stderr)
                 return 2
-            try:
-                jobs = _render_jobs(geo, orient=orientation)
-            except Exception as e:
-                print(f"print: {e}", file=sys.stderr)
-                return 2
-            print("print --check (no print)")
+            if files:
+                try:
+                    jobs = _render_jobs(geo, orient=orientation)
+                except Exception as e:
+                    print(f"print: {e}", file=sys.stderr)
+                    return 2
+                return _preview_jobs(jobs, geo=geo, post=post)
+            messages = self._test_messages(geo, post, info)
+            print("print --preview (no print)")
+            print(
+                f"media: {geo.width_mm:g}x{geo.height_mm:g}mm "
+                f"gap={geo.gap_mm:g} offset={geo.offset_mm}"
+            )
             print(f"post: {post}")
-            for _job, plan in jobs:
-                print("---")
-                for line in imageprint.plan_summary(plan):
-                    print(f"  {line}")
+            print(f"copies: {copies}")
+            print(f"orientation: {orientation}")
+            print("text:")
+            for line in messages:
+                print(f"  {line}")
+            if args.ruler:
+                print("ruler: yes (mm ticks across width)")
+            print(
+                "preview: built-in test label has no raster PDF "
+                "(pass an image/document FILE)",
+                file=sys.stderr,
+            )
             return 0
 
         device = self.open_device(g, info)
@@ -734,15 +806,6 @@ class T461Plugin(ModelPlugin):
                 except Exception as e:
                     print(f"print: {e}", file=sys.stderr)
                     return 2
-
-                if args.check:
-                    print("print --check (no print)")
-                    print(f"post: {post}")
-                    for _job, plan in jobs:
-                        print("---")
-                        for line in imageprint.plan_summary(plan):
-                            print(f"  {line}")
-                    return 0
 
                 print(
                     f"using media: {geo.width_mm:g}x{geo.height_mm:g}mm "
@@ -775,22 +838,6 @@ class T461Plugin(ModelPlugin):
                 cfg2 = {}
             else:
                 messages = self._test_messages(geo, post, info)
-                if args.check:
-                    print("print --check (no print)")
-                    print(
-                        f"media: {geo.width_mm:g}x{geo.height_mm:g}mm "
-                        f"gap={geo.gap_mm:g} offset={geo.offset_mm}"
-                    )
-                    print(f"post: {post}")
-                    print(f"copies: {copies}")
-                    print(f"orientation: {orientation}")
-                    print("text:")
-                    for line in messages:
-                        print(f"  {line}")
-                    if args.ruler:
-                        print("ruler: yes (mm ticks across width)")
-                    return 0
-
                 print(
                     f"using media: width={geo.width_mm:g} height={geo.height_mm:g} "
                     f"gap={geo.gap_mm:g} offset={geo.offset_mm} copies={copies}",

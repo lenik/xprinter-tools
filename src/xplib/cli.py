@@ -180,7 +180,7 @@ def _usage_top() -> str:
         f"  xprinter media detect\n"
         f"  xprinter query cache\n"
         f"  xprinter offset 0\n"
-        f"  xprinter print --check\n"
+        f"  xprinter print --preview\n"
         f"  xprinter print --test --post cut\n"
         f"  xprinter feed forward --mm 10\n"
         f"  xprinter config show\n"

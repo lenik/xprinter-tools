@@ -40,6 +40,43 @@ _needs_markdown = unittest.skipUnless(
 )
 
 
+class DocFontsTests(unittest.TestCase):
+    def test_defaults_have_cjk_stacks(self) -> None:
+        fonts = docprint.DocFonts()
+        self.assertIn("Noto Sans CJK SC", fonts.sans)
+        self.assertIn("Noto Serif CJK", fonts.serif)
+        self.assertIn("Fira Code", fonts.mono)
+        self.assertEqual(fonts.family, "")
+        self.assertIn("Segoe UI", fonts.body_stack())
+
+    def test_family_appended_as_fallback(self) -> None:
+        fonts = docprint.DocFonts(
+            family="Last Resort",
+            sans="Foo Sans",
+            serif="Foo Serif",
+            mono="Foo Mono",
+        ).clamp()
+        self.assertEqual(fonts.body_stack(), "Foo Sans, Last Resort")
+        self.assertEqual(fonts.serif_stack(), "Foo Serif, Last Resort")
+        self.assertEqual(fonts.mono_stack(), "Foo Mono, Last Resort")
+
+    def test_html_wrap_uses_stacks(self) -> None:
+        html = docprint._html_wrap(
+            "<p>x</p><blockquote>q</blockquote>",
+            fonts=docprint.DocFonts(
+                sans="Foo Sans",
+                serif="Foo Serif",
+                mono="Foo Mono",
+                family="Fallback",
+                size_pt=8,
+                line_height=1.5,
+            ),
+        )
+        self.assertIn("font-family:Foo Sans, Fallback", html)
+        self.assertIn("font-family:Foo Mono, Fallback", html)
+        self.assertIn("font-family:Foo Serif, Fallback", html)
+
+
 class DocPrintTests(unittest.TestCase):
     @_needs_markdown
     def test_markdown_tasklist_checkboxes(self) -> None:

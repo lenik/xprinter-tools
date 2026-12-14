@@ -1,3 +1,24 @@
+xprinter-tools (0.2.3) unstable; urgency=medium
+
+  * Doc fonts: --font-sans/--font-serif/--font-mono stacks;
+    --font-family is shared fallback (Segoe/Georgia/PT Mono+Fira +
+    Noto CJK defaults)
+  * print: --preview (replaces --check) writes PDF page previews;
+    -o/--output PREFIX → prefix_N.pdf or dir/N.pdf; omit -o to open a
+    temp multi-page PDF
+  * print: rename --font-line-height to --line-height
+
+  * print --preview: fall back to last-used model when USB does not
+    match any plugin
+  * cache: offline media lookup by model for --preview without matching
+    USB
+  * print: merge --margin/--margins into CSS shorthand --margin
+    T[,R[,B[,L]]] with units (default mm)
+  * print: --font-size/--min-font-size accept CSS lengths (default unit
+    pt)
+
+ -- Lenik (谢继雷) <lenik@bodz.net>  Mon, 14 Dec 2026 14:54:03 +0800
+
 xprinter-tools (0.2.2) unstable; urgency=medium
 
   * Auto fit-count min/normal with --min-fill; orient+paginate long docs

@@ -184,10 +184,37 @@ def usb_status_items(info: DeviceInfo) -> list[StatusItem]:
     ]
 
 
+def _offline_model_plugin(g: GlobalOptions) -> Optional[ModelPlugin]:
+    """Last-used / sole registered model when no matching USB device is present."""
+    from . import cache
+
+    if g.model:
+        return get_plugin(g.model)
+    last = cache.load_last_model()
+    if last:
+        try:
+            return get_plugin(last)
+        except KeyError:
+            pass
+    models = list_models()
+    if len(models) == 1:
+        return get_plugin(models[0])
+    return None
+
+
 def pick_device_and_model(
     g: GlobalOptions,
+    *,
+    offline_ok: bool = False,
 ) -> tuple[Optional[DeviceInfo], ModelPlugin]:
-    """Resolve --model (or auto-detect) and the best matching USB device."""
+    """Resolve --model (or auto-detect) and the best matching USB device.
+
+    When *offline_ok* is true (``print --preview``), unmatched / missing USB
+    falls back to ``--model``, the last-used model cache, or the sole
+    registered plugin — with ``info=None`` so geometry comes from cache/CLI.
+    """
+    from . import cache
+
     devices = discover_devices(vid=g.vid, pid=g.pid)
     if g.device:
         devices = [d for d in devices if d.lp_path == g.device] or devices
@@ -203,6 +230,10 @@ def pick_device_and_model(
         info = scored[0][1] if scored and scored[0][0] > 0 else (
             devices[0] if devices else None
         )
+        if offline_ok and info is not None and plugin.match_score(info) <= 0:
+            # Preview against a foreign USB device: ignore it, use cache.
+            info = None
+        cache.save_last_model(plugin.name)
         return info, plugin
 
     # Auto-detect: best (score, plugin, device)
@@ -218,18 +249,27 @@ def pick_device_and_model(
                 best = (score, plugin, d)
 
     if best[1] is None:
+        if offline_ok:
+            plugin = _offline_model_plugin(g)
+            if plugin is not None:
+                cache.save_last_model(plugin.name)
+                return None, plugin
         # No plugin matched — still bind first USB device if any
         if not devices:
             raise LookupError(
                 "no USB printer found under /dev/usb/lp*; "
                 "plug in a printer or pass --device / --model"
+                + (" (or use a prior media cache for --preview)" if offline_ok else "")
             )
         raise LookupError(
             "USB printer found but no model plugin matched: "
             f"{devices[0].vid_pid} {devices[0].product!r}. "
             f"Known models: {', '.join(list_models())}. "
-            "Pass --model explicitly."
+            "Pass --model explicitly"
+            + (" (or rely on last-used model for --preview)" if offline_ok else "")
+            + "."
         )
+    cache.save_last_model(best[1].name)
     return best[2], best[1]
 
 

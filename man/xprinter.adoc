@@ -109,16 +109,22 @@ Documents:: `.txt` `.md` `.html` `.pdf` `.doc`/`.docx` `.odt` `.rtf` … +
 *--fit* _fill|cover|contain|none_:: object-fit on one label (alone ⇒ `--scale fit`; default *cover*). Smaller bitmaps are *centered*. +
 *--fit-count* _min|normal|N_:: page budget after orientation match (default *min*). *min*: fewest pages with cross-axis fill ≥ *--min-fill*; *normal*: full-bleed pagination; *N*: hard max. Long documents paginate instead of becoming a hairline on one label. *fit-width* / *fit-height*: tile grid budget. +
 *--min-fill* _R_:: minimum cross-axis fill for *--fit-count min* (default *0.62*). +
-*--min-font-size* _PT_:: floor for scale-down so body text stays ≥ this many points (default *6*). +
-*--font-family* / *--font-mono* / *--font-size* / *--font-line-height*:: typeface for md/txt/html fragments (defaults include Noto CJK fallbacks). +
+*--min-font-size* _SIZE_:: floor for scale-down (CSS length; default unit *pt*, default *6*). +
+*--font-sans* / *--font-serif* / *--font-mono*:: body / blockquote / code stacks (Segoe UI + Noto Sans CJK; Georgia + Noto Serif CJK; PT Mono / Fira Code). +
+*--font-family*:: extra CSS fallback appended to sans/serif/mono. +
+*--font-size* _SIZE_:: body size (CSS length; default unit *pt*, default *11*). +
+*--line-height* _N_:: CSS line-height (default *1.35*). +
+*--margin* _T[,R[,B[,L]]]_:: CSS margin shorthand (default unit *mm*; also cm/in/pt/px/em/%). +
 *--scale-up*:: allow `contain` / fit-width / fit-height to enlarge. +
 *--image-type* _portrait|animal|food|landscape|product|scan|anime_:: dither/tone preset; histogram sets the binarization waterline. +
 *--dither* _none|threshold|floyd|ordered_:: raster dither. +
 *--brightness* / *--contrast* / *--exposure* _-1..1_:: tone (images and documents). +
 *--channel* _r|g|b|c|m|y|k|h|s|v_:: grayscale source channel (default *v*). +
-*--margin* _MM_ / *--margins* _L,T,R,B_:: margins in mm. +
 Auto *-l*/*-p* matching uses the label's long edge; documents default *portrait* (rotated onto landscape paper). +
-*--check*:: show plan/text; do not print. +
+*--preview*:: build a PDF preview and do not print. Without *-o*, write a
+  temporary multi-page PDF and open it. +
+*-o*, *--output* _PREFIX_:: with *--preview*, write one PDF per page as
+  ``PREFIX_N.pdf``, or ``DIR/N.pdf`` when _PREFIX_ is a directory. +
 Geometry: CLI > live trusted > cache.
 
 === raw
@@ -168,7 +174,7 @@ xprinter media detect
 xprinter media geom
 xprinter query cache
 xprinter offset 0
-xprinter print --check
+xprinter print --preview
 xprinter print --test --post cut
 xprinter feed forward --mm 5
 xprinter config show

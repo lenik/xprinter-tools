@@ -94,6 +94,32 @@ class CliDispatchTests(unittest.TestCase):
         self.assertEqual(plugin.name, "t461")
         self.assertEqual(info.product, "XP-T461E")
 
+    def test_preview_offline_uses_last_model_when_usb_unmatched(self) -> None:
+        """Aclas (or other) USB online must not block --preview for t461 cache."""
+        foreign = DeviceInfo(
+            lp_path="/dev/usb/lp0",
+            sysfs="/sys/fake",
+            vid=0x0483,
+            pid=0x5840,
+            manufacturer="Aclas",
+            product="Aclas-Printer",
+            serial="",
+            ieee1284_id="",
+            busnum=1,
+            devnum=2,
+        )
+        g = GlobalOptions()
+        with mock.patch(
+            "xplib.plugin.discover_devices", return_value=[foreign]
+        ), mock.patch(
+            "xplib.cache.load_last_model", return_value="t461"
+        ):
+            with self.assertRaises(LookupError):
+                pick_device_and_model(g)
+            info, plugin = pick_device_and_model(g, offline_ok=True)
+        self.assertIsNone(info)
+        self.assertEqual(plugin.name, "t461")
+
     def test_status_quiet_available(self) -> None:
         out = io.StringIO()
         err = io.StringIO()
@@ -250,7 +276,7 @@ class CliDispatchTests(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("no label size", err.getvalue())
 
-    def test_print_check_no_send(self) -> None:
+    def test_print_preview_no_send(self) -> None:
         out = io.StringIO()
         err = io.StringIO()
         plugin = get_plugin("t461")
@@ -265,7 +291,7 @@ class CliDispatchTests(unittest.TestCase):
             return_value=_FAKE_ALLCONFIG,
         ):
             with redirect_stdout(out), redirect_stderr(err):
-                rc = main(["print", "--check"])
+                rc = main(["print", "--preview"])
         self.assertEqual(rc, 0)
         text = out.getvalue()
         self.assertIn("no print", text)
@@ -283,7 +309,7 @@ class CliDispatchTests(unittest.TestCase):
                 rc = main(["print"])
         self.assertEqual(rc, 2)
         self.assertTrue(
-            "--test" in err.getvalue() or "--check" in err.getvalue(),
+            "--test" in err.getvalue() or "--preview" in err.getvalue(),
             msg=err.getvalue(),
         )
 
