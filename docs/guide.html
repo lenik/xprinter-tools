@@ -441,7 +441,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <h1>xprinter-tools User Guide</h1>
 <div class="details">
 <span id="author" class="author">Lenik &lt;xprinter-tools@bodz.net&gt;</span><br>
-<span id="revnumber">version 0.2.2-dirty,</span>
+<span id="revnumber">version 0.2.3-dirty,</span>
 <span id="revdate">2026</span>
 </div>
 <div id="toc" class="toc2">
@@ -597,7 +597,7 @@ xprinter media detect --width 100 --height 63 --gap 2</pre>
 <div class="listingblock">
 <div class="content">
 <pre>xprinter media apply --width 100 --height 63 --gap 2 --offset 0
-xprinter print --check
+xprinter print --preview
 xprinter print --test --post cut</pre>
 </div>
 </div>
@@ -740,7 +740,7 @@ BASIC / DOWNLOAD / file manager: not wrapped — use vendor tools or <code>raw</
 <div class="sectionbody">
 <div class="listingblock">
 <div class="content">
-<pre>xprinter print --check</pre>
+<pre>xprinter print --preview</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -760,7 +760,7 @@ BASIC / DOWNLOAD / file manager: not wrapped — use vendor tools or <code>raw</
 xprinter print notes.md --fit contain
 xprinter print report.pdf --scale fit --fit cover --in-pages 3
 xprinter print photo.png --channel r --contrast 0.2 --exposure -0.1
-xprinter print a.html --check</pre>
+xprinter print a.html --preview</pre>
 </div>
 </div>
 <div class="dlist">
@@ -795,11 +795,27 @@ xprinter print a.html --check</pre>
 </dd>
 <dt class="hdlist1"><strong>--min-font-size</strong></dt>
 <dd>
-<p>scale-down floor in pt (default <code>6</code>) so body text stays readable.<br></p>
+<p>scale-down floor (CSS length; default unit <code>pt</code>, default <code>6</code>).<br></p>
 </dd>
-<dt class="hdlist1"><strong>--font-family</strong> / <strong>--font-mono</strong> / <strong>--font-size</strong> / <strong>--font-line-height</strong></dt>
+<dt class="hdlist1"><strong>--font-sans</strong> / <strong>--font-serif</strong> / <strong>--font-mono</strong></dt>
 <dd>
-<p>md/txt fonts (Noto CJK fallbacks by default).<br></p>
+<p>body / blockquote / code stacks (CJK defaults).<br></p>
+</dd>
+<dt class="hdlist1"><strong>--font-family</strong></dt>
+<dd>
+<p>extra fallback appended to all three stacks.<br></p>
+</dd>
+<dt class="hdlist1"><strong>--font-size</strong> / <strong>--line-height</strong></dt>
+<dd>
+<p>body size (CSS length, default unit <code>pt</code>) and line-height.<br></p>
+</dd>
+<dt class="hdlist1"><strong>--margin</strong> <em>T[,R[,B[,L]]]</em></dt>
+<dd>
+<p>CSS margin shorthand (default unit <code>mm</code>; also cm/in/pt/px/em/%).<br></p>
+</dd>
+<dt class="hdlist1"><strong>--preview</strong> / <strong>-o</strong> <em>PREFIX</em></dt>
+<dd>
+<p>PDF preview (temp+open, or <code>PREFIX_N.pdf</code> / <code>DIR/N.pdf</code>).<br></p>
 </dd>
 <dt class="hdlist1"><strong>--scale-up</strong></dt>
 <dd>
@@ -819,11 +835,7 @@ xprinter print a.html --check</pre>
 </dd>
 <dt class="hdlist1"><strong>--dither</strong></dt>
 <dd>
-<p><code>none</code> | <code>threshold</code> | <code>floyd</code> | <code>ordered</code>.<br></p>
-</dd>
-<dt class="hdlist1"><strong>--margin</strong> / <strong>--margins</strong></dt>
-<dd>
-<p>uniform mm, or <code>L,T,R,B</code>.<br>
+<p><code>none</code> | <code>threshold</code> | <code>floyd</code> | <code>ordered</code>.<br>
 Auto <code>-l</code>/<code>-p</code> matching uses the label long edge; documents default portrait (rotated onto landscape paper).</p>
 </dd>
 </dl>
@@ -851,8 +863,8 @@ Auto <code>-l</code>/<code>-p</code> matching uses the label long edge; document
 </div>
 <div id="footer">
 <div id="footer-text">
-Version 0.2.2-dirty<br>
-Last updated 2026-12-14 14:28:54 +0800
+Version 0.2.3-dirty<br>
+Last updated 2026-12-14 15:48:32 +0800
 </div>
 </div>
 </body>
