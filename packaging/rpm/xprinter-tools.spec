@@ -10,6 +10,7 @@ Name:           xprinter-tools
 Version:        %{version}
 Release:        1%{?dist}
 Summary:        Multi-model Xprinter label printer control tools
+BuildArch:      noarch
 
 License:        AGPL-3.0-or-later
 URL:            https://github.com/lenik/xprinter-tools
