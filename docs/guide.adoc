@@ -185,17 +185,17 @@ Supported documents:: `.txt` `.md` `.htm`/`.html` `.pdf` `.doc`/`.docx` `.odt` `
 *--fit*:: `cover` (default) | `fill` | `contain` | `none` (alone ⇒ `--scale fit`). Smaller bitmaps are centered on the label. +
 *--fit-count*:: `min` (default) | `normal` | `N`. Fewest readable pages (`min`, fill ≥ `--min-fill`) or full-bleed (`normal`). Long docs paginate instead of a hairline on one label. +
 *--min-fill*:: cross-axis fill floor for `fit-count=min` (default `0.62`). +
-*--min-font-size*:: scale-down floor in pt (default `6`) so body text stays readable. +
+*--min-font-size*:: scale-down floor (CSS length; default unit `pt`, default `6`). +
 *--font-sans* / *--font-serif* / *--font-mono*:: body / blockquote / code stacks (CJK defaults). +
 *--font-family*:: extra fallback appended to all three stacks. +
-*--font-size* / *--line-height*:: body size and line-height. +
+*--font-size* / *--line-height*:: body size (CSS length, default unit `pt`) and line-height. +
+*--margin* _T[,R[,B[,L]]]_:: CSS margin shorthand (default unit `mm`; also cm/in/pt/px/em/%). +
 *--preview* / *-o* _PREFIX_:: PDF preview (temp+open, or ``PREFIX_N.pdf`` / ``DIR/N.pdf``). +
 *--scale-up*:: allow `contain` / fit-width / fit-height to enlarge. +
 *--image-type*:: `portrait` | `animal` | `food` | `landscape` | `product` | `scan` | `anime` — dither/tone preset; histogram sets waterline. +
 *--brightness* / *--contrast* / *--exposure*:: tone `-1..1` (images and documents). +
 *--channel*:: `r|g|b|c|m|y|k|h|s|v` (default `v`). +
 *--dither*:: `none` | `threshold` | `floyd` | `ordered`. +
-*--margin* _T[,R[,B[,L]]]_:: uniform mm, or `L,T,R,B`. +
 Auto `-l`/`-p` matching uses the label long edge; documents default portrait (rotated onto landscape paper).
 
 == See also
