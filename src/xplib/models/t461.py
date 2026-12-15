@@ -622,11 +622,20 @@ class T461Plugin(ModelPlugin):
         if not 0.0 < min_fill <= 1.0:
             print("print: --min-fill must be in (0, 1]", file=sys.stderr)
             return 2
+        try:
+            font_weight = labelutils.parse_font_weight(
+                getattr(args, "font_weight", None)
+            )
+        except ValueError as e:
+            print(f"print: --font-weight: {e}", file=sys.stderr)
+            return 2
         fonts = labelutils.DocFonts(
             family=getattr(args, "font_family", None) or "",
             sans=getattr(args, "font_sans", None) or "",
             serif=getattr(args, "font_serif", None) or "",
             mono=getattr(args, "font_mono", None) or "",
+            body=getattr(args, "font_body", None) or "sans",
+            weight=font_weight,
             size_pt=font_size_pt,
             line_height=(
                 float(getattr(args, "line_height"))

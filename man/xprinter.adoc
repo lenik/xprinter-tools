@@ -116,9 +116,13 @@ Documents:: `.txt` `.md` `.html` `.pdf` `.doc`/`.docx` `.odt` `.rtf` … +
 *--fit-count* _min|normal|N_:: page budget after orientation match (default *min*). *min*: fewest pages with cross-axis fill ≥ *--min-fill*; *normal*: full-bleed pagination; *N*: hard max. Long documents paginate instead of becoming a hairline on one label. *fit-width* / *fit-height*: tile grid budget. +
 *--min-fill* _R_:: minimum cross-axis fill for *--fit-count min* (default *0.62*). +
 *--min-font-size* _SIZE_:: floor for scale-down (CSS length; default unit *pt*, default *6*). +
-*--font-sans* / *--font-serif* / *--font-mono*:: body / blockquote / code stacks (Segoe UI + Noto Sans CJK; Georgia + Noto Serif CJK; PT Mono / Fira Code). +
+*--sans*:: document body uses the sans stack (default). +
+*-T*, *--serif*:: document body uses the serif stack (bundled 霞鹜文楷 / LXGW WenKai, then Noto Serif CJK…). +
+*-m*, *--monospace*:: document body uses the monospace stack. (Global *-m*/*--model* still selects the printer plugin when placed before the subcommand.) +
+*--font-sans* / *--font-serif* / *--font-mono*:: sans / serif / code stacks (Noto/DejaVu… + Noto Sans CJK; LXGW WenKai / Noto Serif CJK…; PT Mono / Fira Code). +
 *--font-family*:: extra CSS fallback appended to sans/serif/mono. +
 *--font-size* _SIZE_:: body size (CSS length; default unit *pt*, default *11*). +
+*--font-weight* _WEIGHT_:: body weight (*light*/*regular*/*bold*/… or *100*..*900*; CSS face matching). +
 *--line-height* _N_:: CSS line-height (default *1.35*). +
 *--margin* _T[,R[,B[,L]]]_:: CSS margin shorthand (default unit *mm*; also cm/in/pt/px/em/%). +
 *--scale-up*:: allow `contain` / fit-width / fit-height to enlarge. +
