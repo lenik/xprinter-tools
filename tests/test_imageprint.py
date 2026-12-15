@@ -53,6 +53,7 @@ class ImagePrintTests(unittest.TestCase):
 
     def test_fit_fill_stretches_to_label(self) -> None:
         geo = tspl.LabelGeometry(width_mm=100, height_mm=50, gap_mm=2)
+        m = imageprint.MarginsMm()
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "sq.png"
             Image.new("RGB", (20, 20), (0, 0, 0)).save(path)
@@ -60,13 +61,13 @@ class ImagePrintTests(unittest.TestCase):
                 path, geo, scale="fit", fit="fill", dither="threshold"
             )
         self.assertEqual(plan.fit, "fill")
-        label_w = tspl.mm_to_dots(100)
-        label_h = tspl.mm_to_dots(50)
-        self.assertEqual(plan.placed_w_dots, label_w)
-        self.assertEqual(plan.placed_h_dots, label_h)
+        print_w = tspl.mm_to_dots(100 - m.left - m.right)
+        print_h = tspl.mm_to_dots(50 - m.top - m.bottom)
+        self.assertEqual(plan.placed_w_dots, print_w)
+        self.assertEqual(plan.placed_h_dots, print_h)
         self.assertEqual(mono.size, (plan.placed_w_dots, plan.placed_h_dots))
-        self.assertEqual(plan.placed_x_dots, 0)
-        self.assertEqual(plan.placed_y_dots, 0)
+        self.assertEqual(plan.placed_x_dots, tspl.mm_to_dots(m.left))
+        self.assertEqual(plan.placed_y_dots, tspl.mm_to_dots(m.top))
 
     def test_fit_contain_centers_bitmap(self) -> None:
         geo = tspl.LabelGeometry(width_mm=100, height_mm=50, gap_mm=2)
@@ -114,18 +115,19 @@ class ImagePrintTests(unittest.TestCase):
 
     def test_fit_cover_fills_box(self) -> None:
         geo = tspl.LabelGeometry(width_mm=100, height_mm=50, gap_mm=2)
+        m = imageprint.MarginsMm()
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "wide.png"
             Image.new("RGB", (80, 20), (0, 0, 0)).save(path)
             _mono, plan = imageprint.prepare_image(
                 path, geo, scale="fit", fit="cover", dither="threshold"
             )
-        label_w = tspl.mm_to_dots(100)
-        label_h = tspl.mm_to_dots(50)
-        self.assertEqual(plan.placed_w_dots, label_w)
-        self.assertEqual(plan.placed_h_dots, label_h)
-        self.assertEqual(plan.placed_x_dots, 0)
-        self.assertEqual(plan.placed_y_dots, 0)
+        print_w = tspl.mm_to_dots(100 - m.left - m.right)
+        print_h = tspl.mm_to_dots(50 - m.top - m.bottom)
+        self.assertEqual(plan.placed_w_dots, print_w)
+        self.assertEqual(plan.placed_h_dots, print_h)
+        self.assertEqual(plan.placed_x_dots, tspl.mm_to_dots(m.left))
+        self.assertEqual(plan.placed_y_dots, tspl.mm_to_dots(m.top))
 
     def test_channel_and_tone(self) -> None:
         geo = tspl.LabelGeometry(width_mm=40, height_mm=20, gap_mm=2)
@@ -172,6 +174,7 @@ class ImagePrintTests(unittest.TestCase):
 
     def test_auto_rotates_portrait_to_landscape_paper(self) -> None:
         geo = tspl.LabelGeometry(width_mm=100, height_mm=63, gap_mm=2)
+        m = imageprint.MarginsMm()
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "tall.png"
             Image.new("RGB", (40, 80), (0, 0, 0)).save(path)
@@ -180,10 +183,10 @@ class ImagePrintTests(unittest.TestCase):
             )
         self.assertTrue(plan.rotated)
         self.assertEqual(plan.orientation, "landscape")
-        label_w = tspl.mm_to_dots(100)
-        label_h = tspl.mm_to_dots(63)
-        self.assertEqual(plan.placed_w_dots, label_w)
-        self.assertEqual(plan.placed_h_dots, label_h)
+        print_w = tspl.mm_to_dots(100 - m.left - m.right)
+        print_h = tspl.mm_to_dots(63 - m.top - m.bottom)
+        self.assertEqual(plan.placed_w_dots, print_w)
+        self.assertEqual(plan.placed_h_dots, print_h)
 
     def test_pack_pads_unused_bits_white(self) -> None:
         # width 10 → 2 bytes/row; bits 10–15 must stay set (white).

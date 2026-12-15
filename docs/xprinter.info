@@ -45,7 +45,7 @@ File: xprinter.info,  Node: xprinter-tools User Guide,  Prev: Top,  Up: Top
 ***************************
 
 Lenik <xprinter-tools@bodz.net>
-version 0.3.2-dirty, 2026 Table of Contents
+version 0.3.1-3-g9677222-dirty, 2026 Table of Contents
    • *note 1.  Introduction: #_introduction.
    • *note 2.  Installation and device access:
      #_installation_and_device_access.
@@ -381,7 +381,7 @@ File: xprinter.info,  Node: 7 See also,  Prev: 6 Print images and documents,  Up
 
    • Info manual: ‘info xprinter’ when installed
 
-   Version 0.3.2-dirty
+   Version 0.3.1-3-g9677222-dirty
 Last updated 2026-12-15 14:15:00 UTC
 
 
@@ -390,38 +390,38 @@ Tag Table:
 Node: Top79
 Node: xprinter-tools User Guide770
 Ref: #xprinter-tools-user-guide906
-Node: 1 Introduction2177
-Ref: #_introduction2337
-Node: 2 Installation and device access2777
-Ref: #_installation_and_device_access2998
-Node: 3 Media geometry3121
-Ref: #_media_geometry3331
-Node: 31 Units3466
-Ref: #_units3589
-Node: 32 Live vs cache3790
-Ref: #_live_vs_cache3957
-Node: 33 Detect fast path4372
-Ref: #_detect_fast_path4575
-Node: 34 Landscape single-column example5015
-Ref: #_landscape_single_column_example5251
-Node: 35 Cutter stop position5434
-Ref: #_cutter_stop_position5620
-Node: 4 Command reference manual → tool5878
-Ref: #_command_reference_manual_tool6111
-Node: 41 Status and query6205
-Ref: #_status_and_query6379
-Node: 42 System setup6801
-Ref: #_system_setup6990
-Node: 43 Peripherals7447
-Ref: #_peripherals7631
-Node: 44 Label content7984
-Ref: #_label_content8148
-Node: 5 Print dry-run8360
-Ref: #_print_dry_run8563
-Node: 6 Print images and documents8653
-Ref: #_print_images_and_documents8857
-Node: 7 See also11196
-Ref: #_see_also11340
+Node: 1 Introduction2188
+Ref: #_introduction2348
+Node: 2 Installation and device access2788
+Ref: #_installation_and_device_access3009
+Node: 3 Media geometry3132
+Ref: #_media_geometry3342
+Node: 31 Units3477
+Ref: #_units3600
+Node: 32 Live vs cache3801
+Ref: #_live_vs_cache3968
+Node: 33 Detect fast path4383
+Ref: #_detect_fast_path4586
+Node: 34 Landscape single-column example5026
+Ref: #_landscape_single_column_example5262
+Node: 35 Cutter stop position5445
+Ref: #_cutter_stop_position5631
+Node: 4 Command reference manual → tool5889
+Ref: #_command_reference_manual_tool6122
+Node: 41 Status and query6216
+Ref: #_status_and_query6390
+Node: 42 System setup6812
+Ref: #_system_setup7001
+Node: 43 Peripherals7458
+Ref: #_peripherals7642
+Node: 44 Label content7995
+Ref: #_label_content8159
+Node: 5 Print dry-run8371
+Ref: #_print_dry_run8574
+Node: 6 Print images and documents8664
+Ref: #_print_images_and_documents8868
+Node: 7 See also11207
+Ref: #_see_also11351
 
 End Tag Table
 
