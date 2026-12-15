@@ -44,9 +44,20 @@ def load_media_cache(
     data = _read_media_json(path) if path.is_file() else None
     if data is not None:
         return data
-    # Offline / --preview: serial unknown — use newest cache for this model.
+    # Offline / --preview: serial unknown — prefer latest recent's media file.
+    if serial or vid_pid:
+        return None
     want = (model or "").strip().lower()
-    if not want or serial or vid_pid:
+    for recent in load_recents():
+        if want and str(recent.get("model") or "").strip().lower() != want:
+            continue
+        recent_serial = str(recent.get("serial") or "").strip()
+        if not recent_serial:
+            continue
+        row = _read_media_json(media_cache_path(serial=recent_serial))
+        if row is not None:
+            return row
+    if not want:
         return None
     newest: Optional[dict[str, Any]] = None
     newest_at = ""
@@ -114,50 +125,151 @@ def cache_geometry(cache: dict[str, Any]) -> dict[str, Optional[float]]:
     }
 
 
-def last_model_path() -> Path:
+RECENTS_MAX = 32
+
+
+def recents_path() -> Path:
+    return cache_dir() / "recents.json"
+
+
+def _legacy_last_model_path() -> Path:
     return cache_dir() / "last-model.json"
 
 
-def save_last_model(model: str) -> Path:
-    """Remember the model plugin last used successfully (for --preview offline)."""
-    name = (model or "").strip().lower()
-    path = last_model_path()
-    if not name:
-        return path
-    payload = {
-        "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "model": name,
+def _normalize_recent(entry: Any) -> Optional[dict[str, str]]:
+    if not isinstance(entry, dict):
+        return None
+    model = str(entry.get("model") or "").strip().lower()
+    if not model:
+        return None
+    return {
+        "serial": str(entry.get("serial") or "").strip(),
+        "model": model,
+        "saved_at": str(entry.get("saved_at") or "").strip(),
     }
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    return path
 
 
-def load_last_model() -> Optional[str]:
-    """Return last used model name, or newest media-*.json ``model`` field."""
-    path = last_model_path()
+def _sort_recents(entries: list[dict[str, str]]) -> list[dict[str, str]]:
+    return sorted(
+        entries,
+        key=lambda e: e.get("saved_at") or "",
+        reverse=True,
+    )
+
+
+def _migrate_legacy_last_model() -> list[dict[str, str]]:
+    """One-shot: last-model.json → recents entry (serial from media-*.json)."""
+    path = _legacy_last_model_path()
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    entry = _normalize_recent(data if isinstance(data, dict) else None)
+    if entry is None:
+        return []
+    if not entry["serial"]:
+        want = entry["model"]
+        for media_path in cache_dir().glob("media-*.json"):
+            row = _read_media_json(media_path)
+            if not row:
+                continue
+            if str(row.get("model") or "").strip().lower() != want:
+                continue
+            serial = str(row.get("serial") or "").strip()
+            if serial:
+                entry["serial"] = serial
+                break
+    try:
+        path.unlink()
+    except OSError:
+        pass
+    return [entry]
+
+
+def load_recents() -> list[dict[str, str]]:
+    """Return recent printers sorted by ``saved_at`` (newest first)."""
+    path = recents_path()
+    entries: list[dict[str, str]] = []
     if path.is_file():
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             data = None
-        if isinstance(data, dict):
-            name = str(data.get("model") or "").strip().lower()
-            if name:
-                return name
+        if isinstance(data, list):
+            for raw in data:
+                entry = _normalize_recent(raw)
+                if entry is not None:
+                    entries.append(entry)
+        elif isinstance(data, dict):
+            entry = _normalize_recent(data)
+            if entry is not None:
+                entries.append(entry)
+    elif _legacy_last_model_path().is_file():
+        entries = _migrate_legacy_last_model()
+        if entries:
+            _write_recents(entries)
+    return _sort_recents(entries)
+
+
+def _write_recents(entries: list[dict[str, str]]) -> Path:
+    path = recents_path()
+    payload = _sort_recents(entries)[:RECENTS_MAX]
+    path.write_text(
+        json.dumps(payload, indent=4, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def save_recent(*, model: str, serial: str = "") -> Path:
+    """Record a successful use; newest entry drives offline model + media lookup."""
+    name = (model or "").strip().lower()
+    path = recents_path()
+    if not name:
+        return path
+    serial = (serial or "").strip()
+    now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    entries = [
+        e
+        for e in load_recents()
+        if not (
+            (serial and e.get("serial") == serial)
+            or (not serial and not e.get("serial") and e.get("model") == name)
+        )
+    ]
+    entries.insert(0, {"serial": serial, "model": name, "saved_at": now})
+    return _write_recents(entries)
+
+
+def save_last_model(model: str, *, serial: str = "") -> Path:
+    """Backward-compatible alias for :func:`save_recent`."""
+    return save_recent(model=model, serial=serial)
+
+
+def load_latest_recent() -> Optional[dict[str, str]]:
+    """Newest ``{serial, model, saved_at}`` from recents.json, if any."""
+    recents = load_recents()
+    return recents[0] if recents else None
+
+
+def load_last_model() -> Optional[str]:
+    """Return last used model name (from recents), or newest media-*.json model."""
+    latest = load_latest_recent()
+    if latest and latest.get("model"):
+        return latest["model"]
 
     newest_model: Optional[str] = None
     newest_at = ""
     for media_path in cache_dir().glob("media-*.json"):
-        try:
-            data = json.loads(media_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        row = _read_media_json(media_path)
+        if not row:
             continue
-        if not isinstance(data, dict):
-            continue
-        name = str(data.get("model") or "").strip().lower()
+        name = str(row.get("model") or "").strip().lower()
         if not name:
             continue
-        saved = str(data.get("saved_at") or "")
+        saved = str(row.get("saved_at") or "")
         mtime = f"{media_path.stat().st_mtime_ns:020d}"
         key = saved or mtime
         if key >= newest_at:

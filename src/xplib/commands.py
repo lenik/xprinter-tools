@@ -28,6 +28,7 @@ COMMANDS = (
     "print",
     "raw",
     "query",
+    "version",
 )
 
 _CUTTER_STATES = ["off", "on", "tear", "peel", "none", "cut", "batch", "cutter_off"]
@@ -319,7 +320,7 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         default=None,
         metavar="CSS",
         dest="font_sans",
-        help="Body/UI font-family (default: Segoe UI… + Noto Sans CJK)",
+        help="Body/UI font-family (default: Noto/DejaVu/Liberation + CJK)",
     )
     p.add_argument(
         "--font-serif",
@@ -447,6 +448,12 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
     p = sub.add_parser("query", help="Dump ALLCONFIG or local media cache")
     p.add_argument("what", choices=["allconfig", "cache"])
     p.set_defaults(command="query")
+
+    p = sub.add_parser(
+        "version",
+        help="Show xprinter and component versions (labelutils, Pillow, …)",
+    )
+    p.set_defaults(command="version")
 
 
 def _resolve(g: GlobalOptions) -> tuple:
@@ -576,6 +583,17 @@ def run_query(g: GlobalOptions, args: argparse.Namespace) -> int:
     return plugin.query_cmd(g, args, info)
 
 
+def run_version(g: GlobalOptions, args: argparse.Namespace) -> int:
+    from .versioninfo import collect_version_info, format_version_text
+
+    info = collect_version_info()
+    if g.json:
+        print(json.dumps(info, indent=2, ensure_ascii=False))
+    else:
+        sys.stdout.write(format_version_text(info))
+    return 0
+
+
 def dispatch(g: GlobalOptions, args: argparse.Namespace) -> int:
     cmd = getattr(args, "command", None)
     handlers = {
@@ -590,6 +608,7 @@ def dispatch(g: GlobalOptions, args: argparse.Namespace) -> int:
         "print": run_print,
         "raw": run_raw,
         "query": run_query,
+        "version": run_version,
     }
     if cmd not in handlers:
         raise KeyError(f"unknown command {cmd!r}")

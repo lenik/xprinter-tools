@@ -75,6 +75,7 @@ xplib_sources = files(
     'src/xplib/plugin.py',
     'src/xplib/tspl.py',
     'src/xplib/tspl_backend.py',
+    'src/xplib/versioninfo.py',
     'src/xplib/models/__init__.py',
     'src/xplib/models/base.py',
     'src/xplib/models/t461.py',
@@ -157,14 +158,23 @@ custom_target(
     install_dir: pkgdocdir,
 )
 
+# Prefer an in-tree sibling labelutils/src for local builds; packaged installs
+# resolve python3-labelutils via the system path when that directory is absent.
+_test_pythonpath = (
+    (meson.project_source_root() / 'src')
+    + ':'
+    + (meson.project_source_root() / '..' / 'labelutils' / 'src')
+)
+
 test(
     'python-unit',
     py,
     args: ['-m', 'unittest', 'discover', '-s', (meson.project_source_root() / 'tests'), '-p', 'test_*.py'],
     env: [
-        'PYTHONPATH=' + (meson.project_source_root() / 'src'),
+        'PYTHONPATH=' + _test_pythonpath,
         'XPRINTER_TOOLS_LOCALEDIR=' + (meson.project_build_root() / 'po'),
     ],
+    timeout: 120,
 )
 
 # Optional developer helpers. Packaging/CI images intentionally omit zfr.

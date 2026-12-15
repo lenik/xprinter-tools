@@ -7,9 +7,18 @@ xprinter-tools (0.3.0) unstable; urgency=medium
   * tspl_backend: TsplBackend implements labelutils.RasterBackend (300
     dpi, cleared-bit-burns BITMAP packing, TSPL job framing);
     imageprint/docprint remain as TSPL-bound compatibility shims.
+  * meson: unit-test PYTHONPATH includes sibling labelutils/src for
+    local builds; RPM/Arch packaging Requires python3-labelutils.
+  * launcher: prefer workspace ../labelutils/src when running
+    build/xprinter or src/xprinter.py.
+  * cache: replace last-model.json with recents.json
+    [{serial, model, saved_at}]; offline media via media-<serial>.json.
+  * version: new ``xprinter version`` command reports xprinter plus
+    labelutils, Pillow, and optional document-stack versions
+    (--json supported); ``--version`` stays a one-liner.
   * debian: Maintainer uses the full packager identity.
 
- -- Lenik (谢继雷) <lenik@bodz.net>  Mon, 14 Dec 2026 16:55:17 +0800
+ -- Lenik (谢继雷) <lenik@bodz.net>  Tue, 15 Dec 2026 12:31:04 +0800
 
 xprinter-tools (0.2.3) unstable; urgency=medium
 

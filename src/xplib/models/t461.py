@@ -56,8 +56,9 @@ class T461Plugin(ModelPlugin):
             # Still cache explicit applied sizes if width/height present
             if media.get("width_mm") is None or media.get("height_mm") is None:
                 return None
-        path = cache.save_media_cache(media, source=source, **self._cache_ids(info))
-        cache.save_last_model(self.name)
+        ids = self._cache_ids(info)
+        path = cache.save_media_cache(media, source=source, **ids)
+        cache.save_recent(model=self.name, serial=ids.get("serial") or "")
         return str(path)
 
     def match_score(self, info: DeviceInfo) -> float:
@@ -623,9 +624,9 @@ class T461Plugin(ModelPlugin):
             return 2
         fonts = labelutils.DocFonts(
             family=getattr(args, "font_family", None) or "",
-            sans=getattr(args, "font_sans", None) or labelutils.DEFAULT_FONT_SANS,
-            serif=getattr(args, "font_serif", None) or labelutils.DEFAULT_FONT_SERIF,
-            mono=getattr(args, "font_mono", None) or labelutils.DEFAULT_FONT_MONO,
+            sans=getattr(args, "font_sans", None) or "",
+            serif=getattr(args, "font_serif", None) or "",
+            mono=getattr(args, "font_mono", None) or "",
             size_pt=font_size_pt,
             line_height=(
                 float(getattr(args, "line_height"))

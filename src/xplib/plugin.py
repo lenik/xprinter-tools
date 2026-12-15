@@ -233,7 +233,10 @@ def pick_device_and_model(
         if offline_ok and info is not None and plugin.match_score(info) <= 0:
             # Preview against a foreign USB device: ignore it, use cache.
             info = None
-        cache.save_last_model(plugin.name)
+        cache.save_recent(
+            model=plugin.name,
+            serial=(info.serial if info else "") or "",
+        )
         return info, plugin
 
     # Auto-detect: best (score, plugin, device)
@@ -252,7 +255,11 @@ def pick_device_and_model(
         if offline_ok:
             plugin = _offline_model_plugin(g)
             if plugin is not None:
-                cache.save_last_model(plugin.name)
+                latest = cache.load_latest_recent()
+                serial = ""
+                if latest and latest.get("model") == plugin.name:
+                    serial = latest.get("serial") or ""
+                cache.save_recent(model=plugin.name, serial=serial)
                 return None, plugin
         # No plugin matched — still bind first USB device if any
         if not devices:
@@ -269,7 +276,10 @@ def pick_device_and_model(
             + (" (or rely on last-used model for --preview)" if offline_ok else "")
             + "."
         )
-    cache.save_last_model(best[1].name)
+    cache.save_recent(
+        model=best[1].name,
+        serial=(best[2].serial if best[2] else "") or "",
+    )
     return best[2], best[1]
 
 

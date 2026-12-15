@@ -21,6 +21,7 @@ BuildRequires:  meson
 BuildRequires:  ninja-build
 BuildRequires:  python3
 BuildRequires:  python3-pillow
+BuildRequires:  python3-labelutils
 BuildRequires:  gettext
 BuildRequires:  asciidoctor
 BuildRequires:  pandoc
@@ -28,6 +29,7 @@ BuildRequires:  texinfo
 
 Requires:       python3
 Requires:       python3-pillow
+Requires:       python3-labelutils
 Recommends:     python3-markdown
 Recommends:     weasyprint
 Recommends:     python3-pymupdf

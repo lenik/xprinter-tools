@@ -5,7 +5,7 @@ _xprinter() {
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
-    cmds="status list media cutter offset feed config device print raw query"
+    cmds="status list media cutter offset feed config device print raw query version"
 
     case "${prev}" in
         --model|-m) COMPREPLY=( $(compgen -W "t461" -- "${cur}") ); return 0 ;;

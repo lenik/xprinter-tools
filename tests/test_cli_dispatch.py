@@ -89,7 +89,7 @@ class CliDispatchTests(unittest.TestCase):
         g = GlobalOptions()
         with mock.patch(
             "xplib.plugin.discover_devices", return_value=[_fake_t461_device()]
-        ):
+        ), mock.patch("xplib.cache.save_recent"):
             info, plugin = pick_device_and_model(g)
         self.assertEqual(plugin.name, "t461")
         self.assertEqual(info.product, "XP-T461E")
@@ -113,6 +113,8 @@ class CliDispatchTests(unittest.TestCase):
             "xplib.plugin.discover_devices", return_value=[foreign]
         ), mock.patch(
             "xplib.cache.load_last_model", return_value="t461"
+        ), mock.patch("xplib.cache.save_recent"), mock.patch(
+            "xplib.cache.load_latest_recent", return_value=None
         ):
             with self.assertRaises(LookupError):
                 pick_device_and_model(g)

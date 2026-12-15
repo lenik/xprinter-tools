@@ -1,0 +1,81 @@
+# Copyright (C) 2026 Lenik <xprinter-tools@bodz.net>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+from __future__ import annotations
+
+import json
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from xplib import cache
+
+
+class RecentsCacheTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmpdir = self.enterContext(
+            __import__("tempfile").TemporaryDirectory(prefix="xprinter-cache-")
+        )
+        self.root = Path(self._tmpdir)
+        self.enterContext(
+            mock.patch.dict("os.environ", {"XDG_CACHE_HOME": str(self.root)})
+        )
+
+    def test_save_and_load_sorted_newest_first(self) -> None:
+        cache.save_recent(model="t461", serial="AAA")
+        cache.save_recent(model="t461", serial="BBB")
+        recents = cache.load_recents()
+        self.assertEqual(len(recents), 2)
+        self.assertEqual(recents[0]["serial"], "BBB")
+        self.assertEqual(recents[1]["serial"], "AAA")
+        self.assertEqual(cache.load_last_model(), "t461")
+        latest = cache.load_latest_recent()
+        assert latest is not None
+        self.assertEqual(latest["serial"], "BBB")
+
+    def test_upsert_by_serial_moves_to_front(self) -> None:
+        cache.save_recent(model="t461", serial="AAA")
+        cache.save_recent(model="t461", serial="BBB")
+        cache.save_recent(model="t461", serial="AAA")
+        recents = cache.load_recents()
+        self.assertEqual([r["serial"] for r in recents], ["AAA", "BBB"])
+
+    def test_media_cache_via_latest_recent_serial(self) -> None:
+        media = {
+            "width_mm": 95.0,
+            "height_mm": 62.0,
+            "gap_mm": 1.5,
+            "usable_for_print": True,
+        }
+        cache.save_media_cache(
+            media, serial="T461ECW268110085", model="t461", source="test"
+        )
+        cache.save_recent(model="t461", serial="T461ECW268110085")
+        loaded = cache.load_media_cache(model="t461")
+        assert loaded is not None
+        self.assertEqual(loaded["serial"], "T461ECW268110085")
+        self.assertEqual(loaded["width_mm"], 95.0)
+
+    def test_migrates_legacy_last_model_json(self) -> None:
+        d = cache.cache_dir()
+        cache.save_media_cache(
+            {"width_mm": 10, "height_mm": 20, "gap_mm": 1},
+            serial="SER1",
+            model="t461",
+            source="test",
+        )
+        (d / "last-model.json").write_text(
+            json.dumps({"saved_at": "2026-12-14T17:24:00+0800", "model": "t461"})
+            + "\n",
+            encoding="utf-8",
+        )
+        recents = cache.load_recents()
+        self.assertEqual(len(recents), 1)
+        self.assertEqual(recents[0]["model"], "t461")
+        self.assertEqual(recents[0]["serial"], "SER1")
+        self.assertFalse((d / "last-model.json").is_file())
+        self.assertTrue((d / "recents.json").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

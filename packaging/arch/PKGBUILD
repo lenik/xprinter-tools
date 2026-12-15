@@ -7,8 +7,8 @@ pkgdesc="Meson-based CLI template"
 arch=('any')
 url="https://github.com/lenik/xprinter-tools"
 license=('AGPL-3.0-or-later')
-depends=('bash')
-makedepends=('meson' 'ninja' 'asciidoctor')
+depends=('bash' 'python' 'python-pillow' 'python-labelutils')
+makedepends=('meson' 'ninja' 'asciidoctor' 'python-labelutils')
 source=()
 sha256sums=()
 

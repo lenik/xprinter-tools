@@ -56,9 +56,9 @@ class DocFontsTests(unittest.TestCase):
             serif="Foo Serif",
             mono="Foo Mono",
         ).clamp()
-        self.assertEqual(fonts.body_stack(), "Foo Sans, Last Resort")
-        self.assertEqual(fonts.serif_stack(), "Foo Serif, Last Resort")
-        self.assertEqual(fonts.mono_stack(), "Foo Mono, Last Resort")
+        self.assertEqual(fonts.body_stack(), "'Foo Sans', 'Last Resort'")
+        self.assertEqual(fonts.serif_stack(), "'Foo Serif', 'Last Resort'")
+        self.assertEqual(fonts.mono_stack(), "'Foo Mono', 'Last Resort'")
 
     def test_html_wrap_uses_stacks(self) -> None:
         html = docprint._html_wrap(
@@ -72,9 +72,9 @@ class DocFontsTests(unittest.TestCase):
                 line_height=1.5,
             ),
         )
-        self.assertIn("font-family:Foo Sans, Fallback", html)
-        self.assertIn("font-family:Foo Mono, Fallback", html)
-        self.assertIn("font-family:Foo Serif, Fallback", html)
+        self.assertIn("font-family:'Foo Sans', 'Fallback'", html)
+        self.assertIn("font-family:'Foo Mono', 'Fallback'", html)
+        self.assertIn("font-family:'Foo Serif', 'Fallback'", html)
 
 
 class DocPrintTests(unittest.TestCase):

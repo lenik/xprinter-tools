@@ -53,6 +53,12 @@ USB identity plus TSPL probes and media summary.
   Exit *0* if a model plugin matches an available device, *1* if unavailable.
   No output (for scripts).
 
+=== version
+
+Print *xprinter* version and important component versions (*labelutils*,
+Pillow, and optional document stack: weasyprint, PyMuPDF, Markdown,
+python-docx). Use global *--json* for machine-readable output.
+
 === list
 
 List USB usblp devices (`/dev/usb/lp*`). Default: one line per device,
@@ -169,6 +175,7 @@ Send raw TSPL from stdin, *--file*, or *--command*.
 == Examples
 
 ----
+xprinter version
 xprinter status
 xprinter media detect
 xprinter media geom
@@ -182,6 +189,11 @@ xprinter raw -c 'HOME'
 ----
 
 == Files
+
+*$XDG_CACHE_HOME/xprinter-tools/recents.json*::
+  Recent printers as ``[{serial, model, saved_at}, ...]`` (newest first when read).
+  Offline ``--preview`` picks the latest entry, then loads paper settings from
+  ``media-<serial>.json``.
 
 *$XDG_CACHE_HOME/xprinter-tools/media-*.json*::
   Cached media geometry per printer serial.
