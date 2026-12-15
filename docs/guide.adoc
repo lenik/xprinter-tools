@@ -189,7 +189,7 @@ Supported documents:: `.txt` `.md` `.htm`/`.html` `.pdf` `.doc`/`.docx` `.odt` `
 *--font-sans* / *--font-serif* / *--font-mono*:: body / blockquote / code stacks (CJK defaults). +
 *--font-family*:: extra fallback appended to all three stacks. +
 *--font-size* / *--line-height*:: body size (CSS length, default unit `pt`) and line-height. +
-*--margin* _T[,R[,B[,L]]]_:: CSS margin shorthand (default unit `mm`; also cm/in/pt/px/em/%). +
+*-m* / *--margin* _T[,R[,B[,L]]]_:: CSS margin shorthand (default unit `mm`; also cm/in/pt/px/em/%). +
 *--preview* / *-o* _PREFIX_:: PDF preview (temp+open, or ``PREFIX_N.pdf`` / ``DIR/N.pdf``). +
 *--scale-up*:: allow `contain` / fit-width / fit-height to enlarge. +
 *--image-type*:: `portrait` | `animal` | `food` | `landscape` | `product` | `scan` | `anime` — dither/tone preset; histogram sets waterline. +

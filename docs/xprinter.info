@@ -45,7 +45,7 @@ File: xprinter.info,  Node: xprinter-tools User Guide,  Prev: Top,  Up: Top
 ***************************
 
 Lenik <xprinter-tools@bodz.net>
-version 0.3.0-dirty, 2026 Table of Contents
+version 0.3.1-dirty, 2026 Table of Contents
    • *note 1.  Introduction: #_introduction.
    • *note 2.  Installation and device access:
      #_installation_and_device_access.
@@ -381,7 +381,7 @@ File: xprinter.info,  Node: 7 See also,  Prev: 6 Print images and documents,  Up
 
    • Info manual: ‘info xprinter’ when installed
 
-   Version 0.3.0-dirty
+   Version 0.3.1-dirty
 Last updated 2026-12-14 15:48:32 +0800
 
 

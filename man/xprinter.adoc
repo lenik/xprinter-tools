@@ -118,13 +118,13 @@ Documents:: `.txt` `.md` `.html` `.pdf` `.doc`/`.docx` `.odt` `.rtf` … +
 *--min-font-size* _SIZE_:: floor for scale-down (CSS length; default unit *pt*, default *6*). +
 *--sans*:: document body uses the sans stack (default). +
 *-T*, *--serif*:: document body uses the serif stack (bundled 霞鹜文楷 / LXGW WenKai, then Noto Serif CJK…). +
-*-m*, *--monospace*:: document body uses the monospace stack. (Global *-m*/*--model* still selects the printer plugin when placed before the subcommand.) +
+*-M*, *--monospace*:: document body uses the monospace stack. +
 *--font-sans* / *--font-serif* / *--font-mono*:: sans / serif / code stacks (Noto/DejaVu… + Noto Sans CJK; LXGW WenKai / Noto Serif CJK…; PT Mono / Fira Code). +
 *--font-family*:: extra CSS fallback appended to sans/serif/mono. +
 *--font-size* _SIZE_:: body size (CSS length; default unit *pt*, default *11*). +
 *--font-weight* _WEIGHT_:: body weight (*light*/*regular*/*bold*/… or *100*..*900*; CSS face matching). +
 *--line-height* _N_:: CSS line-height (default *1.35*). +
-*--margin* _T[,R[,B[,L]]]_:: CSS margin shorthand (default unit *mm*; also cm/in/pt/px/em/%). +
+*-m*, *--margin* _T[,R[,B[,L]]]_:: CSS margin shorthand (default unit *mm*; also cm/in/pt/px/em/%). (Global *-m*/*--model* still selects the printer plugin when placed before the subcommand.) +
 *--scale-up*:: allow `contain` / fit-width / fit-height to enlarge. +
 *--image-type* _portrait|animal|food|landscape|product|scan|anime_:: dither/tone preset; histogram sets the binarization waterline. +
 *--dither* _none|threshold|floyd|ordered_:: raster dither. +
